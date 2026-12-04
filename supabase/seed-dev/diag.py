@@ -17,7 +17,12 @@ def q(sql):
         return [{"error": e.code, "body": e.read().decode(errors="replace")[:500]}]
 
 
-U = "570ef5a6-3f6a-468a-b982-fc4afae6a653"
+# The target account is matched by md5 of its e-mail so no address is stored in the repo.
+_u = q("select id from auth.users where md5(lower(email)) = 'ad30f13b307ead28056c205c98c84905'")
+U = _u[0]["id"] if _u and "id" in _u[0] else "00000000-0000-0000-0000-000000000000"
+print("target user:", U)
+for row in q(f"select created_at, last_seen_at, split_part(endpoint,'/',3) host from public.push_subscriptions where user_id='{U}'"):
+    print("  sub " + json.dumps(row, default=str))
 CHECKS = {
   "memberships": f"select m.group_id, m.ended_at, g.time_zone from public.memberships m join public.groups g on g.id=m.group_id where m.user_id='{U}'",
   "commitments_recent": f"select id, kind, schedule_type, created_at, ended_at from public.commitments where user_id='{U}' order by created_at desc limit 5",
