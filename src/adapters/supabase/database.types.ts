@@ -512,6 +512,12 @@ isOneToOne: false
       referencedRelation: "groups"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "notifications_reminder_id_fkey"
+      columns: ["reminder_id"]
+isOneToOne: false
+      referencedRelation: "reminders"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "notifications_session_id_fkey"
       columns: ["session_id"]
 isOneToOne: false
@@ -592,6 +598,38 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"reminders": {
+                  Row: {
+                    "commitment_id": string,"created_at": string,"group_id": string,"id": string,"local_time": string,"membership_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "commitment_id": string,"created_at"?: string,"group_id": string,"id"?: string,"local_time": string,"membership_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "commitment_id"?: string,"created_at"?: string,"group_id"?: string,"id"?: string,"local_time"?: string,"membership_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reminders_commitment_id_fkey"
+      columns: ["commitment_id"]
+isOneToOne: false
+      referencedRelation: "commitments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reminders_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reminders_membership_id_fkey"
+      columns: ["membership_id"]
+isOneToOne: false
+      referencedRelation: "memberships"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"sessions": {
                   Row: {
@@ -906,6 +944,11 @@ isOneToOne: false
               "activity_name": string,"can_delete": boolean,"can_edit": boolean,"commitment_id": string,"custom_name": string,"days": (number)[],"deadline": string,"end_date": string,"ends_on": string,"kind": string,"name": string,"preset_key": string,"schedule_type": string,"section": string,"starts_on": string,"state": string,"target": number
             }[]
                            },
+"get_my_reminders":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "commitment_id": string,"group_id": string,"group_name": string,"kind": string,"local_time": string,"preset_key": string,"reminder_id": string,"title": string
+            }[]
+                           },
 "get_streaks":
 { Args: { "p_group_id": string }; Returns: {
               "back_to_zero": boolean,"commitment_id": string,"current_streak": number,"user_id": string
@@ -995,6 +1038,9 @@ isOneToOne: false
       } },
 "set_group_goal":
 { Args: { "p_group_id": string,"p_period": string,"p_target_pct": number }; Returns: undefined
+                           },
+"set_reminders":
+{ Args: { "p_commitment_id": string,"p_times": (string)[] }; Returns: undefined
                            },
 "set_time_zone":
 { Args: { "p_group_id"?: string,"p_time_zone": string }; Returns: {
