@@ -1,28 +1,10 @@
-import {
-  Alarm,
-  Clock,
-  Ranking,
-  Scales,
-  SealCheck,
-  Sparkle,
-  Trophy,
-  type Icon as PhosphorIcon,
-} from '@phosphor-icons/react'
+import { Sparkle } from '@phosphor-icons/react'
 import { formatFeedStamp } from '@/domain/feed'
 import { NOTIFICATIONS_COPY, type AppNotification } from '@/domain/notifications'
 import { notificationText } from '@/domain/notification-copy'
 import { Icon } from '@/ui/icon'
 import { cn } from '@/ui/lib/utils'
-
-/** The event icon per type (no actor avatars yet). */
-const TYPE_ICONS: Readonly<Record<string, PhosphorIcon>> = {
-  nudge: Clock,
-  reminder: Alarm,
-  votes_to_cast: Scales,
-  vote_results: SealCheck,
-  overtaken: Ranking,
-  weekly_winner: Trophy,
-}
+import { TYPE_ICONS } from '@/features/notify/notification-type-icons'
 
 export interface NotificationRowProps {
   notification: AppNotification

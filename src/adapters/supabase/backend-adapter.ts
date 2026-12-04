@@ -65,6 +65,7 @@ import { freezeAdapter } from '@/adapters/supabase/freezes'
 import { toFeedFreezeResult, toFeedFreezeVote } from '@/adapters/supabase/freeze-feed'
 import { notificationAdapter } from '@/adapters/supabase/notifications'
 import { reminderAdapter } from '@/adapters/supabase/reminders'
+import { notificationPrefsAdapter } from '@/adapters/supabase/notification-prefs'
 import { overturnAdapter } from '@/adapters/supabase/overturns'
 import { planAdapter } from '@/adapters/supabase/plan'
 import { pushSubscriptionAdapter } from '@/adapters/supabase/push-subscriptions'
@@ -985,13 +986,15 @@ async function signPaths(
  * Supabase implementation of `BackendPort`: auth (1.3, in auth.ts), push subscriptions (6.1, in
  * push-subscriptions.ts), profiles (1.4), groups (1.6), invites (1.7),
  * members, leave and remove (1.8), activities (2.1), the plan area (2.2, 2.4, 2.6, in plan.ts),
- * Today (2.5), check-ins (3.2), avatars (3.6), reminders (6.4, in reminders.ts).
+ * Today (2.5), check-ins (3.2), avatars (3.6), reminders (6.4, in reminders.ts), notification prefs
+ * (6.8, in notification-prefs.ts).
  */
 export const supabaseBackendAdapter: BackendPort = {
   ...authAdapter,
   ...pushSubscriptionAdapter,
   ...notificationAdapter,
   ...reminderAdapter,
+  ...notificationPrefsAdapter,
   ...planAdapter,
   ...challengeAdapter,
   ...overturnAdapter,

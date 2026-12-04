@@ -10,6 +10,7 @@ import { clearAccountDeviceState } from '@/data/account-device-state'
 import { useAuthSession } from '@/data/auth-session'
 import { BackendProvider } from '@/data/backend-context'
 import { ImageEncoderContext } from '@/data/image-encoder-context'
+import { resetNotificationPrefFlips } from '@/data/notification-prefs'
 import { clearPhotoCache } from '@/data/photo-url'
 import { clearPostMoment } from '@/data/post-moment'
 import { dropPushOnSessionEnd, PushPortContext } from '@/data/push'
@@ -96,6 +97,8 @@ export function App() {
           onSignedOut={() => {
             void persistence.stop()
             queryClient.clear()
+            // Story 6.8: an old account's pref save that answers later writes nothing.
+            resetNotificationPrefFlips(queryClient)
             clearAccountDeviceState()
             clearPostMoment()
             // Story 6.1: the old account's pushes stop landing on this device.

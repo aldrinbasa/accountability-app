@@ -57,6 +57,8 @@ export const ERROR_COPY = {
   target_met: "That week's target is already met, so there's nothing to freeze.",
   // Story 6.4 (reminders). `not_member` and `commitment_ended` keep their copy above.
   rate_limited: "That's the most reminders one habit or task can have: 10.",
+  // Story 6.8 (notification settings).
+  invalid_type: "That kind of notification can't be switched off here.",
 } as const
 
 export type RpcErrorCode = keyof typeof ERROR_COPY

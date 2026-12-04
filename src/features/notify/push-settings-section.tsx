@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BellRinging, CaretRight } from '@phosphor-icons/react'
 import { PUSH_COPY, type PushState } from '@/domain/push'
 import { Icon } from '@/ui/icon'
+import { NotificationToggles } from '@/features/notify/notification-toggles'
 import { PushBlockedSheet } from '@/features/notify/push-blocked-sheet'
 import { usePushPermission } from '@/features/notify/use-push-permission'
 
@@ -12,7 +13,9 @@ const ACTIONABLE: readonly PushState[] = ['default', 'denied', 'needs_install']
  * Me > Settings "Notifications" (Story 6.1): one row, "Push on this device", with this device's
  * state (On, Off, Blocked, Needs home screen, Not available here). Off runs the shared ask (the
  * Sticky under the row); Blocked opens the system-settings steps; Needs home screen shows the
- * install banner copy. Story 6.8 adds the per-type toggles to this section.
+ * install banner copy. Story 6.8 adds the per-type toggles under it (with the "My reminders" row and
+ * the blocked line); turning one on while push is undecided runs the same ask, shown at the end of
+ * the section.
  */
 export function PushSettingsSection() {
   const { state, requestPushPermission, prompt } = usePushPermission()
@@ -53,6 +56,7 @@ export function PushSettingsSection() {
           )}
         </li>
       </ul>
+      <NotificationToggles pushState={state} requestPushPermission={requestPushPermission} />
       {prompt}
       <PushBlockedSheet open={blockedOpen} onOpenChange={setBlockedOpen} />
     </section>

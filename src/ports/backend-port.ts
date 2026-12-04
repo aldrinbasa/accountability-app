@@ -33,6 +33,7 @@ import type {
   PlanPreview,
   TaskDetails,
 } from '@/domain/plan'
+import type { NotificationPrefType, NotificationPrefs } from '@/domain/notification-prefs'
 import type { AppNotification, NotificationCursor } from '@/domain/notifications'
 import type { Profile } from '@/domain/profile'
 import type { MyReminder } from '@/domain/reminders'
@@ -231,6 +232,17 @@ export interface BackendPort {
    * `rate_limited` (more than 10 times).
    */
   setReminders(commitmentId: string, times: readonly string[]): Promise<void>
+
+  /**
+   * Story 6.8: the caller's notification prefs (owner-only `notification_prefs` rows); a type without
+   * a row is on.
+   */
+  getNotificationPrefs(): Promise<NotificationPrefs>
+  /**
+   * Story 6.8 `set_notification_pref`: switches one type on or off for the caller (every device and
+   * group). Resolves with the saved value. Rejects with `invalid_type`.
+   */
+  setNotificationPref(type: NotificationPrefType, enabled: boolean): Promise<boolean>
 
   /**
    * `get_checkin_targets`: what the camera's picker lists for the member in a group, due today first,

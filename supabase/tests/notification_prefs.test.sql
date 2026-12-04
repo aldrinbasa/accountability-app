@@ -4,7 +4,7 @@
 -- type off writes a row with push_wanted false and no push status, re-enabled types push again,
 -- reminders ignore prefs, and push-send never claims or pings an unwanted row.
 begin;
-select plan(48);
+select plan(51);
 
 select tests.create_supabase_user('alice');
 select tests.create_supabase_user('bob');
@@ -173,6 +173,19 @@ select results_eq(
      where user_id = tests.get_supabase_uid('alice') and type = 'nudge' $$,
   $$ values (true, 'pending'::text) $$,
   'nudge back on: wanted and pending');
+
+-- A pref change leaves rows already queued alone; a null p_enabled counts as on.
+select tests.authenticate_as('bob');
+select public.set_notification_pref('overtaken', false);
+select is(public.set_notification_pref('votes_to_cast', null), true, 'a null p_enabled saves on');
+select is((select enabled from public.notification_prefs where type = 'votes_to_cast'), true,
+  'the null call stored an enabled row');
+reset role;
+select results_eq(
+  $$ select push_wanted, push_status from public.notifications
+     where user_id = tests.get_supabase_uid('bob') and type = 'overtaken' $$,
+  $$ values (true, 'pending'::text) $$,
+  'switching overtaken off later leaves bob''s queued row wanted and pending');
 
 -- ===== push-send skips unwanted rows =====
 select is(

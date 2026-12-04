@@ -30,6 +30,12 @@ import type { CommitmentDetails, MyPlanItem, UpdateCommitmentInput } from '@/dom
 import type { AddCommitmentInput, AddTaskInput, PlanPreview, TaskDetails } from '@/domain/plan'
 import type { AppNotification } from '@/domain/notifications'
 import type { MyReminder } from '@/domain/reminders'
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  isNotificationPrefType,
+  withPref,
+  type NotificationPrefs,
+} from '@/domain/notification-prefs'
 import type { Profile } from '@/domain/profile'
 import type { TimeZoneState } from '@/domain/time-zones'
 import type { TodayItem, TodaySummary } from '@/domain/today'
@@ -417,6 +423,8 @@ export function createFakeBackend(
     notifications?: AppNotification[]
     /** The member's reminders (Story 6.4) in server order; default none. `setReminders` edits them. */
     reminders?: MyReminder[]
+    /** The member's notification prefs (Story 6.8); default every type on. `setNotificationPref` edits them. */
+    notificationPrefs?: NotificationPrefs
   } = {},
 ): FakeBackend {
   const listeners = new Set<(user: AuthUser | null) => void>()
@@ -427,6 +435,7 @@ export function createFakeBackend(
   let notifications: AppNotification[] = [...(options.notifications ?? [])]
   let reminders: MyReminder[] = [...(options.reminders ?? [])]
   let remindersMade = 0
+  let notificationPrefs: NotificationPrefs = options.notificationPrefs ?? DEFAULT_NOTIFICATION_PREFS
   const members: Record<string, GroupMember[]> = options.members ?? {
     [TEST_GROUP.id]: TEST_MEMBERS,
   }
@@ -732,6 +741,12 @@ export function createFakeBackend(
       return today[groupId]?.summary ?? TEST_TODAY_SUMMARY
     }),
     listMyReminders: vi.fn(async () => [...reminders]),
+    getNotificationPrefs: vi.fn(async () => ({ ...notificationPrefs })),
+    setNotificationPref: vi.fn(async (type: string, enabled: boolean) => {
+      if (!isNotificationPrefType(type)) throw new BackendError('invalid_type')
+      notificationPrefs = withPref(notificationPrefs, type, enabled)
+      return enabled
+    }),
     // Replaces one habit's times (sorted, unique); above 10 raises rate_limited. A habit with no
     // reminders yet takes its group and title from the fake's commitments and tasks.
     setReminders: vi.fn(async (commitmentId: string, times: readonly string[]) => {
