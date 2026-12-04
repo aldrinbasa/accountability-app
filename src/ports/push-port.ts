@@ -37,4 +37,9 @@ export interface PushPort {
    * notification). Returns an unsubscribe function.
    */
   onOpenUrl(callback: (path: string) => void): () => void
+  /**
+   * Runs `callback` when the service worker reports that it showed a push (Story 6.2), so the app
+   * refetches. Returns an unsubscribe function.
+   */
+  onPushReceived(callback: () => void): () => void
 }

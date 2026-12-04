@@ -1,4 +1,6 @@
 import { detectPlatform } from '@/domain/install'
+import { NOTIFICATION_FALLBACK_TEXT, notificationText } from '@/domain/notification-copy'
+import { NOTIFICATIONS_PATH, notificationRoute } from '@/domain/notification-routes'
 
 /**
  * Web Push on this device (Story 6.1). Exactly one of:
@@ -110,7 +112,7 @@ export function pushSyncDue(savedAt: string, now: Date): boolean {
 }
 
 /** Where a notification with no usable target opens. */
-export const PUSH_FALLBACK_URL = '/notifications'
+export const PUSH_FALLBACK_URL = NOTIFICATIONS_PATH
 
 /** A same-origin app path (`/today?g=…`), or null for anything else (`//host`, `https:`, junk). */
 export function safeAppPath(value: unknown): string | null {
@@ -135,14 +137,45 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null
 }
 
+/** A notification row as a push payload (Story 6.2; the fields `push-send` sends, Story 6.3). */
+function notificationPayload(object: Record<string, unknown>): PushNotificationContent | null {
+  const id = text(object.notification_id)
+  const type = text(object.type)
+  const groupId = text(object.group_id)
+  if (!id || !type || !groupId) return null
+  const params =
+    object.params !== null && typeof object.params === 'object' && !Array.isArray(object.params)
+      ? (object.params as Record<string, unknown>)
+      : {}
+  const fields = {
+    type,
+    groupId,
+    targetKind: text(object.target_kind),
+    targetId: text(object.target_id),
+    weekStart: text(object.week_start),
+    params,
+  }
+  return {
+    title: PUSH_COPY.fallbackTitle,
+    body: notificationText(fields).line,
+    tag: id,
+    url: safeAppPath(notificationRoute(fields)) ?? PUSH_FALLBACK_URL,
+  }
+}
+
 /**
- * What the service worker shows for a push. Story 6.1's payload is `{title, body, tag, data: {url}}`;
- * anything missing or malformed falls back to "Proofy" / "Something new is waiting in Proofy." and
- * `/notifications`. A notification is always shown (iOS revokes silent pushes).
+ * What the service worker shows for a push. A notification row's payload (`notification_id`,
+ * `type`, `group_id`, `target_kind`, `target_id`, `week_start`, `params`; Story 6.2) gets "Proofy"
+ * and its line from the notification copy table, `tag` = the row id and the url from the route
+ * table. Story 6.1's `{title, body, tag, data: {url}}` still works; anything missing or malformed
+ * falls back to "Proofy" / "Something new is waiting in Proofy." and `/notifications`. A
+ * notification is always shown (iOS revokes silent pushes).
  */
 export function pushNotificationContent(payload: unknown): PushNotificationContent {
   const object =
     payload !== null && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+  const row = notificationPayload(object)
+  if (row) return row
   const data =
     object.data !== null && typeof object.data === 'object'
       ? (object.data as Record<string, unknown>)
@@ -167,6 +200,12 @@ export function parsePushPayload(raw: string | null): unknown {
 
 /** The message the worker posts to an open window to route it (Story 6.1 notificationclick). */
 export const PUSH_OPEN_MESSAGE = 'proofy:open'
+
+/**
+ * The message the worker posts to open windows after showing a push (Story 6.2, AD-12), so the app
+ * refetches the notifications and the focused group's Today, Feed and Board.
+ */
+export const PUSH_RECEIVED_MESSAGE = 'proofy:pushed'
 
 export const PUSH_COPY = {
   // Pre-permission Sticky note (UX-DR29, UX-DR125).
@@ -220,5 +259,5 @@ export const PUSH_COPY = {
   done: 'Done',
   // Service worker fallback.
   fallbackTitle: 'Proofy',
-  fallbackBody: 'Something new is waiting in Proofy.',
+  fallbackBody: NOTIFICATION_FALLBACK_TEXT,
 } as const

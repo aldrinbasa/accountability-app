@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { CloudSlash, Images } from '@phosphor-icons/react'
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
 import {
   FEED_COPY,
-  switchedToast,
   type FeedAnchorKind,
   type FeedItem,
   type FeedPage,
@@ -14,7 +13,6 @@ import { GROUP_COPY, isWaiting, type MyGroup } from '@/domain/groups'
 import { useAuthSession } from '@/data/auth-session'
 import { useOutboxItems } from '@/data/checkin-outbox'
 import { useFeed, useFeedAround } from '@/data/feed'
-import { getStoredFocusedGroup } from '@/data/focused-group'
 import { useMemberTimeZone } from '@/data/profile'
 import { Screen } from '@/app/screens/screen'
 import { EmptyState } from '@/ui/empty-state'
@@ -24,14 +22,13 @@ import { useFocusedGroup } from '@/features/group/use-focused-group'
 import { WaitingEmptyState } from '@/features/group/waiting-empty-state'
 import { FeedSkeleton } from '@/features/feed/feed-skeleton'
 import { FeedWall } from '@/features/feed/feed-wall'
-import { useMinuteClock } from '@/ui/use-minute-clock'
+import { useQueryNow } from '@/ui/use-minute-clock'
 import { SendingPolaroid } from '@/features/feed/sending-polaroid'
 
 type FeedQuery = UseInfiniteQueryResult<InfiniteData<FeedPage>, unknown>
 
 /** One toast id per deep-link notice, so a repeat replaces it instead of stacking. */
 const GONE_TOAST_ID = 'feed-gone'
-const SWITCHED_TOAST_ID = 'feed-switched'
 
 /** The pages' items in order, each id once (an anchored page and the next one never overlap, but a refetch may shift). */
 function wallItems(query: FeedQuery): FeedItem[] {
@@ -73,12 +70,12 @@ function FeedContent({ group, query, anchorId = null, anchorRef }: FeedContentPr
   // Stamps are relative to the later of the last fetch and a clock taken at mount and once a minute,
   // so a saved wall opened the next morning reads "Thu 07:12", not "07:12", and a wall left open
   // drops "Question it" and counts its Vote chips down (Story 5.6); a render never reads the clock.
-  const clock = useMinuteClock()
+  const queryNow = useQueryNow(query.dataUpdatedAt)
   const hasNewer = query.data?.pages[0]?.hasNewer === true
   const viewer: FeedViewer = {
     userId: session.user?.id ?? '',
     zone,
-    now: new Date(Math.max(query.dataUpdatedAt, clock.getTime())),
+    now: queryNow,
   }
 
   function body() {
@@ -164,8 +161,8 @@ function WallFeed({ group }: { group: MyGroup }) {
 /**
  * The wall anchored on a deep-linked check-in (`/feed/c/{checkinId}`) or Vote card
  * (`/feed/v/{voteId}`): scrolls to and focuses that item once it is there. Gone, hidden or in another
- * group: the Feed opens at the top with "That's already wrapped up.". A `?g=` that moved the focus to
- * another group says "Switched to {Group}.".
+ * group: the Feed opens at the top with "That's already wrapped up.". (The shell says "Switched to
+ * {Group}." when the link moved the focus, Story 6.2.)
  */
 function AnchoredFeed({
   group,
@@ -183,18 +180,7 @@ function AnchoredFeed({
   const focused = useRef(false)
   // Found once in this mount: a later refetch that loses it never moves the reader away.
   const everFound = useRef(false)
-  // Read before the shell stores the new focus (its effect runs after this first render).
-  const [previousFocus] = useState(getStoredFocusedGroup)
   const first = query.data?.pages[0]
-
-  useEffect(() => {
-    const linked = new URLSearchParams(location.search).get('g')
-    if (linked === group.id && previousFocus !== null && previousFocus !== group.id) {
-      showToast(switchedToast(group.name), { id: SWITCHED_TOAST_ID })
-    }
-    // Once per deep link (the component is keyed by group and anchor).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   useEffect(() => {
     if (first?.anchorFound === true) everFound.current = true

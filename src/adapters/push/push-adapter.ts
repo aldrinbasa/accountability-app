@@ -1,5 +1,6 @@
 import {
   PUSH_OPEN_MESSAGE,
+  PUSH_RECEIVED_MESSAGE,
   pushHelpPlatform,
   pushStateFrom,
   safeAppPath,
@@ -200,6 +201,16 @@ export function createPushAdapter(vapidPublicKey: string | undefined): PushPort 
         if (data?.type !== PUSH_OPEN_MESSAGE) return
         const path = safeAppPath(data.url)
         if (path) callback(path)
+      }
+      navigator.serviceWorker.addEventListener('message', onMessage)
+      return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+    },
+
+    onPushReceived(callback) {
+      if (!('serviceWorker' in navigator)) return () => {}
+      const onMessage = (event: MessageEvent) => {
+        const data = event.data as { type?: unknown } | null
+        if (data?.type === PUSH_RECEIVED_MESSAGE) callback()
       }
       navigator.serviceWorker.addEventListener('message', onMessage)
       return () => navigator.serviceWorker.removeEventListener('message', onMessage)

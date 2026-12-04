@@ -12,3 +12,13 @@ export function useMinuteClock(): Date {
   }, [])
   return now
 }
+
+/**
+ * The "now" a screen compares server times with: the later of the query's last fetch
+ * (`dataUpdatedAt`) and the minute clock, so a saved list opened the next morning reads as then,
+ * and a list left open moves on once a minute. A render never reads the clock itself.
+ */
+export function useQueryNow(dataUpdatedAt: number): Date {
+  const clock = useMinuteClock()
+  return new Date(Math.max(dataUpdatedAt, clock.getTime()))
+}

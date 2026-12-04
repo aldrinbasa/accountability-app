@@ -107,6 +107,23 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
   })
 
+  it('a tapped notification into another group says "Switched to {Group}." (Story 6.2)', async () => {
+    const other = { ...TEST_GROUP, id: 'group-2', name: 'Sunday Reset' }
+    const listGroups = vi.mocked(fake.backend.listMyGroups)
+    const original = listGroups.getMockImplementation()
+    listGroups.mockImplementation(async () => ({ groups: [TEST_GROUP, other], ended: [] }))
+    localStorage.setItem(FOCUSED_GROUP_KEY, TEST_GROUP.id)
+    try {
+      render(<App />)
+      expect(await screen.findByRole('heading', { level: 1, name: 'Friday' })).toBeInTheDocument()
+      act(() => fake.push.openUrl('/board?g=group-2'))
+      expect(await screen.findByText('Switched to Sunday Reset.')).toBeInTheDocument()
+      expect(window.location.pathname).toBe('/board')
+    } finally {
+      if (original) listGroups.mockImplementation(original)
+    }
+  })
+
   it('shows "Update ready." for a waiting worker; Update activates it', async () => {
     sw.needRefresh = true
     const user = userEvent.setup()

@@ -28,6 +28,7 @@ import type { GoalPeriod, GroupGoal } from '@/domain/goal'
 import type { EndedMembership, GroupMember, Invite, InvitePreview, MyGroup } from '@/domain/groups'
 import type { CommitmentDetails, MyPlanItem, UpdateCommitmentInput } from '@/domain/my-plan'
 import type { AddCommitmentInput, AddTaskInput, PlanPreview, TaskDetails } from '@/domain/plan'
+import type { AppNotification } from '@/domain/notifications'
 import type { Profile } from '@/domain/profile'
 import type { TimeZoneState } from '@/domain/time-zones'
 import type { TodayItem, TodaySummary } from '@/domain/today'
@@ -411,6 +412,8 @@ export function createFakeBackend(
     checkinSessions?: Record<string, string>
     /** A freeze request's session by request id, for requests on the wall only (not the caller's). */
     freezeSessions?: Record<string, string>
+    /** The signed-in user's notifications (Story 6.2), any order; default none. */
+    notifications?: AppNotification[]
   } = {},
 ): FakeBackend {
   const listeners = new Set<(user: AuthUser | null) => void>()
@@ -418,6 +421,7 @@ export function createFakeBackend(
   let profile: Profile | null = options.profile === undefined ? TEST_PROFILE : options.profile
   let groups: MyGroup[] = options.groups ?? [TEST_GROUP]
   let ended: EndedMembership[] = options.ended ?? []
+  let notifications: AppNotification[] = [...(options.notifications ?? [])]
   const members: Record<string, GroupMember[]> = options.members ?? {
     [TEST_GROUP.id]: TEST_MEMBERS,
   }
@@ -513,6 +517,36 @@ export function createFakeBackend(
     }),
     savePushSubscription: vi.fn(async () => 'saved' as const),
     deletePushSubscription: vi.fn(async () => {}),
+    listNotifications: vi.fn(
+      async (request: {
+        since: string
+        limit: number
+        before?: { createdAt: string; id: string }
+      }) => {
+        const { since, limit, before } = request
+        return [...notifications]
+          .filter((n) => n.createdAt >= since)
+          .sort((a, b) => compareNotificationsDesc(a, b))
+          .filter(
+            (n) =>
+              !before ||
+              n.createdAt < before.createdAt ||
+              (n.createdAt === before.createdAt && n.id < before.id),
+          )
+          .slice(0, limit)
+      },
+    ),
+    countUnreadNotifications: vi.fn(
+      async (since: string) =>
+        notifications.filter((n) => n.readAt === null && n.createdAt >= since).length,
+    ),
+    markNotificationRead: vi.fn(async (id: string) => {
+      const row = notifications.find((n) => n.id === id)
+      if (!row) throw new BackendError('not_found')
+      const readAt = row.readAt ?? new Date().toISOString()
+      notifications = notifications.map((n) => (n.id === id ? { ...n, readAt } : n))
+      return readAt
+    }),
     getMyProfile: vi.fn(async () => profile),
     saveProfile: vi.fn(async (displayName: string, timeZone: string) => {
       profile = {
@@ -1234,6 +1268,12 @@ export function createFakeBackend(
       return { freezeRequestId: id, status, closesAt, sessionId }
     }),
   }
+}
+
+/** Newest first by `created_at`, then `id` (the list's keyset order). */
+function compareNotificationsDesc(a: AppNotification, b: AppNotification): number {
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0
 }
 
 /** Where the fake's signed photo URLs point. */

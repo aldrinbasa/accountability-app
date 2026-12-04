@@ -14,6 +14,8 @@ export interface FakePush extends PushPort {
   subscription: PushDeviceSubscription | null
   /** Route an open window, as the service worker would after a notification tap. */
   openUrl(path: string): void
+  /** Tell open windows a push was shown, as the service worker would. */
+  pushReceived(): void
 }
 
 let endpointCount = 0
@@ -43,6 +45,7 @@ export function createFakePush(
   let state: PushState = options.state ?? 'unsupported'
   const listeners = new Set<() => void>()
   const openListeners = new Set<(path: string) => void>()
+  const pushListeners = new Set<() => void>()
   const fake: FakePush = {
     subscription: options.subscription ?? null,
     getState: vi.fn(() => state),
@@ -74,6 +77,15 @@ export function createFakePush(
         openListeners.delete(callback)
       }
     }),
+    onPushReceived: vi.fn((callback: () => void) => {
+      pushListeners.add(callback)
+      return () => {
+        pushListeners.delete(callback)
+      }
+    }),
+    pushReceived() {
+      for (const listener of pushListeners) listener()
+    },
     setState(next) {
       state = next
       for (const listener of listeners) listener()

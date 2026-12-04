@@ -30,21 +30,35 @@ import { cameFromBoard } from '@/features/profile/pushed-from-board'
  */
 let pendingReturn: { landOn: string; pathname: string; search: string } | null = null
 
-export function useTabNavigation(): (to: TabPath) => void {
+/**
+ * A place to open as tab `to` (Story 6.2, a notification row): its own path (a deep link shown as
+ * that tab, e.g. `/feed/v/{id}` as the Feed) and its own `?g=` search.
+ */
+export interface TabTarget {
+  pathname: string
+  search: string
+}
+
+export function useTabNavigation(): (to: TabPath, target?: TabTarget) => void {
   const navigate = useNavigate()
   const location = useLocation()
 
   return useCallback(
-    (to: TabPath) => {
+    (to: TabPath, target?: TabTarget) => {
       const current = location.pathname
-      const search = location.search
+      const search = target?.search ?? location.search
+      const pathname = target?.pathname ?? to
       if (to === current) {
+        if (target) {
+          void navigate({ pathname, search }, { replace: true, state: location.state })
+          return
+        }
         window.scrollTo({ top: 0, left: 0 })
         return
       }
       if (current === TODAY_PATH) {
-        const state: TabLocationState = { fromToday: true, todaySearch: search }
-        void navigate({ pathname: to, search }, { state })
+        const state: TabLocationState = { fromToday: true, todaySearch: location.search }
+        void navigate({ pathname, search }, { state })
         return
       }
       const behind = todaySearchBehind(location.state)
@@ -69,12 +83,12 @@ export function useTabNavigation(): (to: TabPath) => void {
       }
       if (overBoard) {
         // From a member profile: back to the Board entry, which then becomes the tab picked.
-        pendingReturn = { landOn: '/board', pathname: to, search }
+        pendingReturn = { landOn: '/board', pathname, search }
         void navigate(-1)
         return
       }
       // Tab -> tab keeps what sits behind (the Today entry and its search).
-      void navigate({ pathname: to, search }, { replace: true, state: location.state })
+      void navigate({ pathname, search }, { replace: true, state: location.state })
     },
     [navigate, location.pathname, location.search, location.state],
   )

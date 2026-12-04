@@ -222,6 +222,46 @@ describe('pushNotificationContent', () => {
     expect(pushNotificationContent({ title: '  ', body: 7, data: 'x' })).toEqual(fallback)
   })
 
+  it('builds a notification row payload from the copy and route tables (Story 6.2)', () => {
+    const group = '11111111-1111-4111-8111-111111111111'
+    const vote = '22222222-2222-4222-8222-222222222222'
+    expect(
+      pushNotificationContent({
+        notification_id: 'n-9',
+        type: 'votes_to_cast',
+        group_id: group,
+        target_kind: 'challenge',
+        target_id: vote,
+        week_start: null,
+        params: {
+          group_name: 'Sunday Reset',
+          challenger_name: 'Lena',
+          owner_name: 'Dev',
+          activity_name: 'Study',
+        },
+      }),
+    ).toEqual({
+      title: 'Proofy',
+      body: "Lena questioned Dev's Study. Does this count? · Sunday Reset",
+      tag: 'n-9',
+      url: `/feed/v/${vote}?g=${group}`,
+    })
+    // An unknown type from a newer server still shows, with the fallback line, on its group's Today.
+    expect(
+      pushNotificationContent({
+        notification_id: 'n-1',
+        type: 'later',
+        group_id: group,
+        params: [],
+      }),
+    ).toEqual({
+      title: 'Proofy',
+      body: 'Something new is waiting in Proofy.',
+      tag: 'n-1',
+      url: `/today?g=${group}`,
+    })
+  })
+
   it('never follows a url off the app', () => {
     expect(pushNotificationContent({ data: { url: 'https://evil.example' } }).url).toBe(
       '/notifications',

@@ -5,7 +5,7 @@ import { useAuthSession } from '@/data/auth-session'
 import { useOpenVotes } from '@/data/open-votes'
 import { useMemberTimeZone } from '@/data/profile'
 import { PhotoViewer } from '@/features/feed/photo-viewer'
-import { useMinuteClock } from '@/ui/use-minute-clock'
+import { useQueryNow } from '@/ui/use-minute-clock'
 import { FreezeVoteCard } from '@/features/vote/freeze-vote-card'
 import { VoteCard } from '@/features/vote/vote-card'
 
@@ -20,15 +20,15 @@ export function OpenVotes({ groupId }: { groupId: string }) {
   const query = useOpenVotes(groupId)
   const session = useAuthSession()
   const zone = useMemberTimeZone()
-  const clock = useMinuteClock()
   const [open, setOpen] = useState<FeedCheckin | null>(null)
   const opener = useRef<HTMLElement | null>(null)
 
   // Server times are compared with the later of the last fetch and a minute clock (AD-11).
+  const queryNow = useQueryNow(query.dataUpdatedAt)
   const viewer: FeedViewer = {
     userId: session.user?.id ?? '',
     zone,
-    now: new Date(Math.max(query.dataUpdatedAt, clock.getTime())),
+    now: queryNow,
   }
   // A vote whose deadline passed while Today stayed open leaves at the next minute tick.
   const votes = (query.data?.openVotes ?? []).filter(

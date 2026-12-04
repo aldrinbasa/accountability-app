@@ -9,6 +9,7 @@ import { MeScreen } from '@/app/screens/me'
 import { SettingsScreen } from '@/app/screens/settings'
 import { WinnerScreen } from '@/app/screens/winner'
 import { MemberProfileScreen } from '@/app/screens/member-profile'
+import { NotificationsScreen } from '@/app/screens/notifications'
 import { CodeScreen } from '@/features/auth/code-screen'
 import { SignInScreen } from '@/features/auth/sign-in-screen'
 import { JoinScreen } from '@/features/group/join-screen'
@@ -64,6 +65,8 @@ export const routes: RouteObject[] = [
           { path: 'me/plan', element: <MyPlanScreen /> },
           { path: 'me/plan/:commitmentId', element: <MyPlanScreen /> },
           { path: 'me/groups/:groupId', element: <GroupSettingsScreen /> },
+          // The bell's list (Story 6.2), a pushed screen over the tab it was opened from.
+          { path: 'notifications', element: <NotificationsScreen /> },
         ],
       },
       { path: '*', element: <RedirectToToday /> },

@@ -4,11 +4,14 @@ import { CloudSlash } from '@phosphor-icons/react'
 import { offlineBannerText } from '@/domain/offline'
 import { useAuthSession } from '@/data/auth-session'
 import { useLastFetchedAt, useOnline } from '@/data/connectivity'
+import { useNotificationsPushRefresh } from '@/data/notifications'
 import { useMemberTimeZone } from '@/data/profile'
 import { Banner } from '@/ui/banner'
 import { GroupSwitcher } from '@/features/group/group-switcher'
 import { NotInGroupState } from '@/features/group/not-in-group-state'
 import { useStaleGroupLink, useSyncFocusedGroup } from '@/features/group/use-focused-group'
+import { useFocusSwitchNotice } from '@/features/group/focus-switch-notice'
+import { NotificationBell } from '@/app/shell/notification-bell'
 import { CameraHost } from '@/app/camera-host'
 import { OutboxHost } from '@/app/outbox-host'
 import { WinnerHost } from '@/app/winner-host'
@@ -70,6 +73,9 @@ export function AppShell() {
   const stale = useStaleGroupLink(withSwitcher)
   useFinishTodayReturn()
   useSyncFocusedGroup(stale !== null)
+  useFocusSwitchNotice(stale !== null)
+  // A push the worker showed refetches the bell and the focused group's screens (Story 6.2).
+  useNotificationsPushRefresh()
   useColdStartHistory()
   useEscapeToToday()
   useFocusHeadingOnRouteChange()
@@ -87,11 +93,15 @@ export function AppShell() {
     <OutboxHost key={userId} userId={userId}>
       <CameraHost>
         <div className="mx-auto flex min-h-dvh w-full max-w-content-max flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
-          {/* Top bar: pads the top safe area. The bell joins the switcher in Epic 6. */}
+          {/* Top bar: pads the top safe area. The group switcher (Today, Feed, Board) on the left,
+              the bell (every tab, Story 6.2) on the right. */}
           <header className="paper sticky top-0 z-(--z-top-bar) pt-[env(safe-area-inset-top)]">
-            {withSwitcher && !stale ? (
-              <div className="flex px-gutter pt-2 empty:hidden">
-                <GroupSwitcher />
+            {shellTab !== null ? (
+              <div className="flex items-center gap-3 px-gutter pt-2">
+                <div className="flex min-w-0 flex-1">
+                  {withSwitcher && !stale ? <GroupSwitcher /> : null}
+                </div>
+                <NotificationBell />
               </div>
             ) : null}
             <OfflineBanner />

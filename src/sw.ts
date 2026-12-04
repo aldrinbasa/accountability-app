@@ -13,6 +13,7 @@ import {
   parsePushPayload,
   PUSH_FALLBACK_URL,
   PUSH_OPEN_MESSAGE,
+  PUSH_RECEIVED_MESSAGE,
   pushNotificationContent,
   safeAppPath,
 } from '@/domain/push'
@@ -62,9 +63,10 @@ self.addEventListener('message', (event) => {
 })
 
 // Push (Story 6.1, AD-13). Every push shows a notification: iOS revokes a subscription that gets
-// pushes without one. The payload's title, body, tag and data.url are used when present; anything
-// missing or malformed falls back to "Proofy" / "Something new is waiting in Proofy." and
-// /notifications. Story 6.2 builds the text from the notification copy table instead.
+// pushes without one. A notification row's payload (Story 6.2) gets its text and url from the same
+// copy and route tables as the bell list, and `tag` = the row id; anything missing or malformed falls
+// back to "Proofy" / "Something new is waiting in Proofy." and /notifications. Open windows then get
+// a message so the app refetches the notifications and the focused group's Today (AD-12).
 const NOTIFICATION_ICON = '/icons/icon-192.png'
 
 function pushText(event: PushEvent): string | null {
@@ -78,12 +80,22 @@ function pushText(event: PushEvent): string | null {
 self.addEventListener('push', (event) => {
   const content = pushNotificationContent(parsePushPayload(pushText(event)))
   event.waitUntil(
-    self.registration.showNotification(content.title, {
-      body: content.body,
-      icon: NOTIFICATION_ICON,
-      data: { url: content.url },
-      ...(content.tag ? { tag: content.tag } : {}),
-    }),
+    (async () => {
+      await self.registration.showNotification(content.title, {
+        body: content.body,
+        icon: NOTIFICATION_ICON,
+        data: { url: content.url },
+        ...(content.tag ? { tag: content.tag } : {}),
+      })
+      const windows = await self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .catch(() => [])
+      for (const client of windows) {
+        if (new URL(client.url).origin === self.location.origin) {
+          client.postMessage({ type: PUSH_RECEIVED_MESSAGE })
+        }
+      }
+    })(),
   )
 })
 

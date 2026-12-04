@@ -72,6 +72,7 @@ import { authAdapter } from '@/adapters/supabase/auth'
 import { challengeAdapter } from '@/adapters/supabase/challenges'
 import { freezeAdapter } from '@/adapters/supabase/freezes'
 import { toFeedFreezeResult, toFeedFreezeVote } from '@/adapters/supabase/freeze-feed'
+import { notificationAdapter } from '@/adapters/supabase/notifications'
 import { overturnAdapter } from '@/adapters/supabase/overturns'
 import { pushSubscriptionAdapter } from '@/adapters/supabase/push-subscriptions'
 import { voteAdapter } from '@/adapters/supabase/votes'
@@ -1139,6 +1140,7 @@ async function signPaths(
 export const supabaseBackendAdapter: BackendPort = {
   ...authAdapter,
   ...pushSubscriptionAdapter,
+  ...notificationAdapter,
   ...challengeAdapter,
   ...overturnAdapter,
   ...voteAdapter,

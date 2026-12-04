@@ -1,4 +1,4 @@
-import { PUSH_OPEN_MESSAGE } from '@/domain/push'
+import { PUSH_OPEN_MESSAGE, PUSH_RECEIVED_MESSAGE } from '@/domain/push'
 import {
   base64UrlToBytes,
   createPushAdapter,
@@ -111,6 +111,20 @@ describe('createPushAdapter with a service worker (stubbed)', () => {
     expect(callback).toHaveBeenCalledWith('/feed/v/1?g=g1')
     stop()
     send({ type: PUSH_OPEN_MESSAGE, url: '/today' })
+    expect(callback).toHaveBeenCalledTimes(1)
+  })
+
+  it("refreshes on the worker's pushed message only (Story 6.2)", () => {
+    const worker = stubWorker(null)
+    const callback = vi.fn()
+    const stop = createPushAdapter(KEY).onPushReceived(callback)
+    const send = (data: unknown) => worker.dispatchEvent(new MessageEvent('message', { data }))
+    send({ type: PUSH_RECEIVED_MESSAGE })
+    send({ type: PUSH_OPEN_MESSAGE, url: '/today' })
+    send(null)
+    expect(callback).toHaveBeenCalledTimes(1)
+    stop()
+    send({ type: PUSH_RECEIVED_MESSAGE })
     expect(callback).toHaveBeenCalledTimes(1)
   })
 

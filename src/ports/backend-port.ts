@@ -33,6 +33,7 @@ import type {
   PlanPreview,
   TaskDetails,
 } from '@/domain/plan'
+import type { AppNotification, NotificationCursor } from '@/domain/notifications'
 import type { Profile } from '@/domain/profile'
 import type { PushDeviceSubscription } from '@/domain/push'
 import type { TimeZoneState } from '@/domain/time-zones'
@@ -74,6 +75,24 @@ export interface BackendPort {
   savePushSubscription(subscription: PushDeviceSubscription): Promise<'saved' | 'taken'>
   /** Story 6.1: delete the signed-in user's row for `endpoint` (no row: nothing happens). */
   deletePushSubscription(endpoint: string): Promise<void>
+
+  /**
+   * Story 6.2: the signed-in user's notifications created at or after `since` (ISO), newest first
+   * (`created_at desc, id desc`), up to `limit`, strictly older than `before` when given. Rows from
+   * groups they have left are included (owner-only RLS).
+   */
+  listNotifications(request: {
+    since: string
+    limit: number
+    before?: NotificationCursor
+  }): Promise<AppNotification[]>
+  /** Story 6.2: how many of the signed-in user's notifications since `since` are unread. */
+  countUnreadNotifications(since: string): Promise<number>
+  /**
+   * Story 6.2 `mark_notification_read`: marks the caller's own row read (an already read row keeps
+   * its time) and resolves with `read_at`. Rejects with `not_found` for any other id.
+   */
+  markNotificationRead(id: string): Promise<string>
 
   /** The signed-in member's own profile, or null before Setup. */
   getMyProfile(): Promise<Profile | null>

@@ -22,6 +22,7 @@ import {
 } from '@/data/query-persistence'
 import { showToast } from '@/ui/toast'
 import { Toaster } from '@/ui/toaster'
+import { armFocusSwitchNotice, groupOfLink } from '@/features/group/focus-switch-notice'
 
 /** One "Couldn't refresh." toast at a time; a new failure replaces it. */
 const REFRESH_FAILED_TOAST_ID = 'refresh-failed'
@@ -72,8 +73,16 @@ export function App() {
   )
   const [router] = useState(createAppRouter)
 
-  // A tapped notification asks an open window to route (Story 6.1): in place, no reload.
-  useEffect(() => adapters.push.onOpenUrl((path) => void router.navigate(path)), [router])
+  // A tapped notification asks an open window to route (Story 6.1): in place, no reload. The
+  // shell then says "Switched to {Group}." when it moved the focus (Story 6.2).
+  useEffect(
+    () =>
+      adapters.push.onOpenUrl((path) => {
+        armFocusSwitchNotice(groupOfLink(path))
+        void router.navigate(path)
+      }),
+    [router],
+  )
 
   return (
     <QueryClientProvider client={queryClient}>
