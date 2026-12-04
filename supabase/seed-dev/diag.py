@@ -17,25 +17,23 @@ def q(sql):
         return [{"error": e.code, "body": e.read().decode(errors="replace")[:500]}]
 
 
+U = "570ef5a6-3f6a-468a-b982-fc4afae6a653"
 CHECKS = {
-  "now": "select now(), now() at time zone 'Asia/Manila' as manila",
-  "heartbeat": "select last_run_at, last_error_step, left(last_error,300) as last_error, last_error_at from public.heartbeat",
-  "cron_recent": "select status, start_time, left(return_message,200) msg from cron.job_run_details order by start_time desc limit 5",
-  "reminders_recent": """select r.id, r.local_time, r.created_at, r.updated_at, c.user_id, c.id commitment_id, c.kind, c.schedule_type,
-      c.created_at c_created, m.ended_at, private.member_time_zone(c.user_id, (select max(week_start) from public.sessions s where s.commitment_id=c.id)) tz
-      from public.reminders r join public.commitments c on c.id=r.commitment_id join public.memberships m on m.id=r.membership_id
-      order by r.updated_at desc limit 10""",
-  "sessions_for_those": """select s.commitment_id, s.week_start, s.slot, s.starts_at, s.ends_at, private.session_status(s) status
-      from public.sessions s where s.commitment_id in (select commitment_id from public.reminders order by updated_at desc limit 10)
-      and s.ends_at > now() - interval '1 day' and s.starts_at < now() + interval '2 days' order by s.starts_at limit 20""",
-  "notifications_recent": """select id, user_id, type, created_at, push_status, read_at, dedupe_key from public.notifications order by created_at desc limit 10""",
-  "notifications_cols": "select column_name from information_schema.columns where table_schema='public' and table_name='notifications'",
-  "push_subs": "select user_id, created_at, last_seen_at, split_part(endpoint,'/',3) host from public.push_subscriptions order by created_at desc limit 10",
-  "push_subs_cols": "select column_name from information_schema.columns where table_schema='public' and table_name='push_subscriptions'",
-  "vault_names": "select name from vault.secrets where name like 'push%'",
+  "memberships": f"select m.group_id, m.ended_at, g.time_zone from public.memberships m join public.groups g on g.id=m.group_id where m.user_id='{U}'",
+  "commitments_recent": f"select id, kind, schedule_type, created_at, ended_at from public.commitments where user_id='{U}' order by created_at desc limit 5",
+  "queue_test": f"""select private.queue_notification('{U}', (select m.group_id from public.memberships m where m.user_id='{U}' and m.ended_at is null order by m.created_at limit 1),
+      'reminder', null, null, null, null, null, jsonb_build_object('group_name','Proofy test','activity_name','Test push'), 'diag-test:' || now()::text) as queued_id""",
 }
-
 for name, sql in CHECKS.items():
     print(f"\n== {name} ==")
     for row in q(sql):
         print("  " + json.dumps(row, default=str))
+
+import time
+time.sleep(150)
+print("
+== after 150 s ==")
+for row in q(f"select id, type, created_at, push_status, push_attempts, pushed_at from public.notifications where user_id='{U}' order by created_at desc limit 3"):
+    print("  " + json.dumps(row, default=str))
+for row in q("select id, status_code, left(content::text,300) content, created from net._http_response order by created desc limit 5"):
+    print("  " + json.dumps(row, default=str))
