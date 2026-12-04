@@ -6,6 +6,7 @@ name: Seed dev
 on:
   push:
     branches: [seed-dev]
+    paths: [supabase/seed-dev/run.py, supabase/seed-dev/seed.sql, .github/workflows/seed-dev.yml]
 
 permissions:
   contents: read

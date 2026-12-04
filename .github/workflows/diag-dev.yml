@@ -1,0 +1,22 @@
+name: Diag dev
+
+# Branch seed-dev only: read-only diagnostics against proofy-dev. Never touches proofy-prod.
+
+on:
+  push:
+    branches: [seed-dev]
+    paths: [supabase/seed-dev/diag.py, .github/workflows/diag-dev.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    environment: dev
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 supabase/seed-dev/diag.py
