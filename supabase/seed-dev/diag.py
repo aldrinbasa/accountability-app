@@ -31,8 +31,7 @@ for name, sql in CHECKS.items():
 
 import time
 time.sleep(150)
-print("
-== after 150 s ==")
+print("== after 150 s ==")
 for row in q(f"select id, type, created_at, push_status, push_attempts, pushed_at from public.notifications where user_id='{U}' order by created_at desc limit 3"):
     print("  " + json.dumps(row, default=str))
 for row in q("select id, status_code, left(content::text,300) content, created from net._http_response order by created desc limit 5"):
