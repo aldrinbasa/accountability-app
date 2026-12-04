@@ -13,7 +13,14 @@ import {
   TEST_GROUP,
   TEST_USER,
 } from '@/test/fake-backend'
-import { feedCheckin, feedCheckinId, feedCheckins, feedEvent, feedMiss } from '@/test/feed-items'
+import {
+  feedCheckin,
+  feedCheckinId,
+  feedCheckins,
+  feedEvent,
+  feedMiss,
+  feedRuling,
+} from '@/test/feed-items'
 import { intersectAll } from '@/test/intersection-observer'
 
 // Friday 20 Nov 2026, 11:00 in Manila (the test profile's zone).
@@ -405,6 +412,28 @@ describe('Feed deep link', () => {
       screen.getByRole('button', { name: 'Group: Gym Rats, switch group' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Feed' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it("anchors a check-in that didn't count on its ruling sticky and focuses it (Story 6.6)", async () => {
+    render(<Toaster />)
+    const ruling = feedRuling({
+      groupId: TEST_GROUP.id,
+      checkinId: feedCheckinId(99),
+      sortAt: '2026-11-19T23:57:30.000000+00:00',
+      leftNames: ['Cy'],
+    })
+    const { router } = renderFeed(`/feed/c/${feedCheckinId(99)}?g=${TEST_GROUP.id}`, [
+      ...feedCheckins(5, TEST_GROUP.id),
+      ruling,
+    ])
+    const anchor = await waitFor(() => {
+      const node = document.querySelector(`[data-feed-item="${ruling.id}"]`)
+      expect(node).toHaveFocus()
+      return node
+    })
+    expect(anchor).toHaveTextContent('Cy left before it closed.')
+    expect(router.state.location.pathname).toBe(`/feed/c/${feedCheckinId(99)}`)
+    expect(screen.queryByText("That's already wrapped up.")).not.toBeInTheDocument()
   })
 
   it('leaves quietly for the wall when a later refetch no longer finds the anchor', async () => {

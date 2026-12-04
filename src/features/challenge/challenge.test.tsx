@@ -201,6 +201,7 @@ describe('Challenge a check-in (Story 5.1)', () => {
       overturnedById: null,
       overturnedByName: null,
       overturnedAt: null,
+      leftNames: [],
     }
     await renderFeed([ruling])
     expect(

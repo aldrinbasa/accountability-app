@@ -1,4 +1,9 @@
-import { joinNames, NOTIFICATION_FALLBACK_TEXT, notificationText } from '@/domain/notification-copy'
+import {
+  joinNames,
+  leftBeforeCloseText,
+  NOTIFICATION_FALLBACK_TEXT,
+  notificationText,
+} from '@/domain/notification-copy'
 
 const GROUP = { group_name: 'Sunday Reset' }
 
@@ -169,5 +174,11 @@ describe('notificationText (Story 6.2 copy table)', () => {
     expect(joinNames(['Ada'])).toBe('Ada')
     expect(joinNames(['Ada', 'Sam'])).toBe('Ada and Sam')
     expect(joinNames(['Ada', 'Sam', 'Lee'])).toBe('Ada, Sam and Lee')
+  })
+
+  it('says who left before it closed (Story 6.6), or nothing', () => {
+    expect(leftBeforeCloseText([])).toBe('')
+    expect(leftBeforeCloseText(['Ada'])).toBe('Ada left before it closed.')
+    expect(leftBeforeCloseText(['Ada', 'Sam'])).toBe('Ada and Sam left before it closed.')
   })
 })

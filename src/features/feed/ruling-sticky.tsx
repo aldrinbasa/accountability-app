@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type Ref } from 'react'
 import { SealQuestion } from '@phosphor-icons/react'
 import {
   canShowOverturn,
@@ -10,6 +10,7 @@ import {
 } from '@/domain/challenge'
 import { backendErrorCode } from '@/domain/error-codes'
 import type { FeedRuling, FeedViewer } from '@/domain/feed'
+import { leftBeforeCloseText } from '@/domain/notification-copy'
 import { useOverturnRuling } from '@/data/challenge'
 import { isOffline } from '@/data/connectivity'
 import { useRefetchFeed } from '@/data/vote'
@@ -25,6 +26,9 @@ import { showToast } from '@/ui/toast'
  * RESULT"), so color is not the only signal, and whose line is its h2 ("Didn't count · Dev's
  * Study · Lena questioned it.").
  *
+ * Story 6.6: under the line, "Ada left before it closed." when a leaver's ballot was dropped; a
+ * result link to a check-in that didn't count anchors here (`articleRef`).
+ *
  * Story 5.3: on a Fake ruling the server lets the reader overturn (`canOverturn`, the group's admin)
  * and before `overturnUntil`, a button-on-object "Overturn (admin) until Wed 23:59" (the lock in the
  * group's zone). Success turns the line into "Overturned by you · Dev's Study is back." at once and
@@ -36,12 +40,15 @@ export function RulingSticky({
   viewer,
   groupZone,
   tilt,
+  articleRef,
 }: {
   item: FeedRuling
   viewer: FeedViewer
   /** The group's IANA zone: the button names the lock time in it. */
   groupZone: string
   tilt: 'left' | 'right'
+  /** Story 6.6: set when a result link anchors on this sticky (focused once it is there). */
+  articleRef?: Ref<HTMLElement>
 }) {
   const overturn = useOverturnRuling(item.groupId)
   const refetchFeed = useRefetchFeed(item.groupId)
@@ -62,6 +69,7 @@ export function RulingSticky({
   const line = overturned ?? rulingLine(item, viewer.userId)
   const showButton = canShowOverturn(shown, viewer.now)
   const toastId = `overturn-${item.challengeId}`
+  const left = leftBeforeCloseText(item.leftNames)
 
   function send() {
     if (overturn.isPending) return
@@ -90,13 +98,20 @@ export function RulingSticky({
   }
 
   return (
-    <article className="px-[10px]" data-feed-item={item.id} data-kind="ruling">
+    <article
+      ref={articleRef}
+      tabIndex={-1}
+      className="px-[10px] outline-none"
+      data-feed-item={item.id}
+      data-kind="ruling"
+    >
       <StickyNote tilt={tilt} tone="vote" className="mx-auto w-fit max-w-full">
         <p className="mb-2 flex flex-wrap items-center gap-1.5 type-label text-obj-ink">
           <Icon icon={SealQuestion} size={20} />
           <span>{CHALLENGE_COPY.rulingKicker}</span>
         </p>
         <h2 className="type-hand-md">{line}</h2>
+        {left ? <p className="mt-1 type-meta text-obj-muted">{left}</p> : null}
         {showButton && item.overturnUntil !== null ? (
           // Counter-rotated so the button sits level on the tilted sticky.
           <div

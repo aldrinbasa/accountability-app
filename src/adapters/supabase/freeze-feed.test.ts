@@ -164,12 +164,33 @@ describe('freeze feed rows (Story 5.5)', () => {
       outcome: 'denied',
       reason: 'knee',
       missRemoved: false,
+      leftNames: [],
       title: 'Gym',
       scheduleType: 'times_per_week',
       sessionDay: null,
       which: 'this',
       weekTarget: 3,
     })
+  })
+
+  it('reads left_names (Story 6.6), dropping non-strings', () => {
+    const result = (left_names: unknown) =>
+      toFeedFreezeResult(
+        row({
+          item_kind: 'freeze_result',
+          payload: {
+            freeze_request_id: 'fr-1',
+            outcome: 'approved',
+            reason: 'flu',
+            left_names: left_names as Tables<'feed_items'>['payload'],
+          },
+        }),
+        'ev',
+        'g',
+        's',
+      )
+    expect(result(['Ada', 3, { name: 'x' }, 'Sam'])).toMatchObject({ leftNames: ['Ada', 'Sam'] })
+    expect(result(null)).toMatchObject({ leftNames: [] })
   })
 
   it('falls back to the payload activity name and drops a malformed result', () => {

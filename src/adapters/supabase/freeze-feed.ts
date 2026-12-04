@@ -31,6 +31,13 @@ function count(payload: Payload, key: string): number | null {
   return typeof value === 'number' ? value : null
 }
 
+/** The strings of a payload array (`left_names`); non-strings dropped, empty when missing. */
+function texts(payload: Payload, key: string): string[] {
+  const value = payload[key]
+  if (!Array.isArray(value)) return []
+  return value.filter((entry): entry is string => typeof entry === 'string')
+}
+
 function scheduleOf(payload: Payload): 'fixed_days' | 'times_per_week' | null {
   const value = text(payload, 'schedule_type')
   return value === 'fixed_days' || value === 'times_per_week' ? value : null
@@ -89,7 +96,8 @@ export function toFeedFreezeVote(
 
 /**
  * A `freeze_result` row: the requester, the request id, the outcome, reason, whether a miss was
- * removed, and the day or week; null when malformed.
+ * removed, who left before it closed (`left_names`, Story 6.6), and the day or week; null when
+ * malformed.
  */
 export function toFeedFreezeResult(
   row: FeedItemRow,
@@ -115,6 +123,7 @@ export function toFeedFreezeResult(
     outcome,
     reason,
     missRemoved: payload.miss_removed === true,
+    leftNames: texts(payload, 'left_names'),
     title: titleOf(row, payload),
     scheduleType: scheduleOf(payload),
     sessionDay: text(payload, 'session_day'),

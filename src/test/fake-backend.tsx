@@ -1002,6 +1002,14 @@ export function createFakeBackend(
         ) ?? null
       )
     }),
+    getFeedRuling: vi.fn(async (groupId: string, checkinId: string) => {
+      if (!groups.some((group) => group.id === groupId)) return null
+      return (
+        (feed[groupId] ?? []).find(
+          (item) => item.type === 'ruling' && item.checkinId === checkinId,
+        ) ?? null
+      )
+    }),
     // Open challenges and pending freeze requests of the wall; a non-member reads none.
     listOpenVotes: vi.fn(async (groupId: string) =>
       groups.some((group) => group.id === groupId)
@@ -1074,6 +1082,7 @@ export function createFakeBackend(
             overturnedById: null,
             overturnedByName: null,
             overturnedAt: null,
+            leftNames: [],
           },
         ]
         friendsToday[groupId] = (friendsToday[groupId] ?? []).filter((e) => e.id !== checkinId)

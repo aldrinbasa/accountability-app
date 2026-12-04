@@ -1,4 +1,4 @@
-import type { FeedCheckin, FeedEvent, FeedMiss } from '@/domain/feed'
+import type { FeedCheckin, FeedEvent, FeedMiss, FeedRuling } from '@/domain/feed'
 import type { FeedFreezeResult, FeedFreezeVote } from '@/domain/freeze-vote'
 import type { FeedVote } from '@/domain/vote'
 
@@ -161,6 +161,38 @@ export function feedFreezeResult(overrides: Partial<FeedFreezeResult> = {}): Fee
     sessionDay: '2026-11-21',
     which: 'this',
     weekTarget: 6,
+    leftNames: [],
+    ...overrides,
+  }
+}
+
+/**
+ * A ruling sticky on `group-1`'s wall (Stories 5.1, 6.6): Lena (user-5) questioned Dev's (user-4)
+ * Study check-in and it didn't count, by her vote alone (override per test).
+ */
+export function feedRuling(overrides: Partial<FeedRuling> = {}): FeedRuling {
+  return {
+    type: 'ruling',
+    id: 'event-ruling-1',
+    groupId: 'group-1',
+    sortAt: '2026-11-20T02:40:00.000000+00:00',
+    challengeId: '00000000-0000-4000-b000-000000000001',
+    checkinId: 'checkin-dev',
+    challengerId: 'user-5',
+    challengerName: 'Lena',
+    ownerId: 'user-4',
+    ownerName: 'Dev',
+    title: 'Study',
+    outcome: 'fake',
+    fakeCount: 1,
+    realCount: 0,
+    variant: 'lone',
+    overturnUntil: null,
+    canOverturn: false,
+    overturnedById: null,
+    overturnedByName: null,
+    overturnedAt: null,
+    leftNames: [],
     ...overrides,
   }
 }

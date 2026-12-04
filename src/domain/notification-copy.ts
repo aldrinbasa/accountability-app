@@ -50,10 +50,18 @@ export function joinNames(list: readonly string[]): string {
   return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
 }
 
-/** " Ada left before it closed." when a leaver's ballot was dropped (Epic 5 retro F2), else "". */
+/**
+ * "Ada left before it closed." for the members whose ballot was dropped when they left (Epic 5 retro
+ * F2/Q2), else "". Shared by the result notification and the Feed's ruling and freeze result stickies.
+ */
+export function leftBeforeCloseText(list: readonly string[]): string {
+  return list.length > 0 ? `${joinNames(list)} left before it closed.` : ''
+}
+
+/** " Ada left before it closed." when a leaver's ballot was dropped, else "". */
 function leftNote(params: NotificationFields['params']): string {
-  const left = names(params, 'left_names')
-  return left.length > 0 ? ` ${joinNames(left)} left before it closed.` : ''
+  const text = leftBeforeCloseText(names(params, 'left_names'))
+  return text ? ` ${text}` : ''
 }
 
 /**

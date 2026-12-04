@@ -45,6 +45,7 @@ function ruling(overrides: Partial<FeedRuling> = {}): FeedRuling {
     overturnedById: null,
     overturnedByName: null,
     overturnedAt: null,
+    leftNames: [],
     ...overrides,
   }
 }

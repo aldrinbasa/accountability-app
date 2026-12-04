@@ -63,7 +63,10 @@ export interface FeedWallProps {
   /** The last older page failed: no auto-loading until Retry. */
   loadMoreFailed?: boolean
   onLoadMore: () => void
-  /** The deep-linked check-in or Vote card, whose article gets `anchorRef`. */
+  /**
+   * The deep-linked check-in or Vote card (or the ruling sticky of a check-in that didn't count),
+   * whose article gets `anchorRef`.
+   */
   anchorId?: string | null
   anchorRef?: Ref<HTMLElement>
 }
@@ -179,6 +182,7 @@ export function FeedWall({
                   viewer={viewer}
                   groupZone={groupZone ?? viewer.zone}
                   tilt={tilt}
+                  articleRef={item.id === anchorId ? anchorRef : undefined}
                 />
               ) : item.type === 'freezeResult' ? (
                 <FreezeResultSticky item={item} viewerId={viewer.userId} tilt={tilt} />

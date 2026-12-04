@@ -70,6 +70,7 @@ describe('challenge data (Story 5.1)', () => {
       overturnedById: null,
       overturnedByName: null,
       overturnedAt: null,
+      leftNames: [],
     }
     const backend = createFakeBackend(undefined, { feed: { [TEST_GROUP.id]: [ruling] } })
     const queryClient = createTestQueryClient()

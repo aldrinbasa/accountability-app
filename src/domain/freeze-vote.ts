@@ -94,6 +94,8 @@ export interface FeedFreezeResult extends FreezeSubject {
   reason: string
   /** The approved session's miss had been recorded (its miss sticky is gone). */
   missRemoved: boolean
+  /** Story 6.6: members whose ballot was dropped when they left before it closed (oldest first). */
+  leftNames: string[]
 }
 
 /** The freeze Vote card's state for the reader at `now`. */

@@ -2119,8 +2119,19 @@ describe('feed mapping', () => {
       overturnedById: null,
       overturnedByName: null,
       overturnedAt: null,
+      leftNames: [],
     })
     expect(toFeedItem({ ...ruling, task_name: 'Tax forms' })).toMatchObject({ title: 'Tax forms' })
+    // Story 6.6: who left before it closed; non-strings are dropped, a non-array reads as none.
+    expect(
+      toFeedItem({
+        ...ruling,
+        payload: { ...(ruling.payload as object), left_names: ['Ada', 7, null, 'Sam'] },
+      }),
+    ).toMatchObject({ leftNames: ['Ada', 'Sam'] })
+    expect(
+      toFeedItem({ ...ruling, payload: { ...(ruling.payload as object), left_names: 'Ada' } }),
+    ).toMatchObject({ leftNames: [] })
     // Story 5.3: the overturn fields the view folds into the ruling row.
     expect(
       toFeedItem({
@@ -2592,6 +2603,44 @@ describe('feed reads', () => {
 
     db.query.maybeSingle.mockResolvedValueOnce({ data: null, error: null, status: 200 })
     expect(await adapter.getFeedVote('g-1', 'ch-gone')).toBeNull()
+  })
+
+  it("reads a check-in's ruling sticky by its checkin_id, or null (Story 6.6)", async () => {
+    const row = feedRow({
+      item_kind: 'ruling',
+      item_id: 'r-1',
+      subject_id: 'u-2',
+      subject_name: 'Dev',
+      payload: {
+        challenge_id: 'ch-1',
+        checkin_id: 'c-9',
+        outcome: 'fake',
+        fake_count: 1,
+        real_count: 0,
+        variant: 'lone',
+        left_names: ['Cy'],
+      },
+    })
+    db.query.order.mockReturnValueOnce(db.query).mockReturnValueOnce(db.query)
+    db.query.limit.mockReturnValueOnce(db.query)
+    db.query.maybeSingle.mockResolvedValueOnce({ data: row, error: null, status: 200 })
+    expect(await adapter.getFeedRuling('g-1', 'c-9')).toMatchObject({
+      type: 'ruling',
+      id: 'r-1',
+      checkinId: 'c-9',
+      leftNames: ['Cy'],
+    })
+    expect(db.query.eq).toHaveBeenCalledWith('group_id', 'g-1')
+    expect(db.query.eq).toHaveBeenCalledWith('item_kind', 'ruling')
+    expect(db.query.eq).toHaveBeenCalledWith('payload->>checkin_id', 'c-9')
+    expect(db.query.order).toHaveBeenNthCalledWith(1, 'sort_at', { ascending: false })
+    expect(db.query.order).toHaveBeenNthCalledWith(2, 'item_id', { ascending: false })
+    expect(db.query.limit).toHaveBeenCalledWith(1)
+
+    db.query.order.mockReturnValueOnce(db.query).mockReturnValueOnce(db.query)
+    db.query.limit.mockReturnValueOnce(db.query)
+    db.query.maybeSingle.mockResolvedValueOnce({ data: null, error: null, status: 200 })
+    expect(await adapter.getFeedRuling('g-1', 'c-none')).toBeNull()
   })
   it("reads the group's open challenges and pending freezes (Story 5.6)", async () => {
     const challenge = feedRow({

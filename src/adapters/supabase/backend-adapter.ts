@@ -724,6 +724,7 @@ function toFeedRuling(
     overturnedById: payloadString(payload, 'overturned_by_id'),
     overturnedByName: payloadString(payload, 'overturned_by_name'),
     overturnedAt: payloadString(payload, 'overturned_at'),
+    leftNames: payloadStrings(payload, 'left_names'),
   }
 }
 
@@ -1299,6 +1300,21 @@ export const supabaseBackendAdapter: BackendPort = {
       .eq('group_id', groupId)
       .in('item_kind', ['challenge', 'freeze'])
       .eq('item_id', voteId)
+      .maybeSingle()
+    if (error) throw toBackendError(error, status)
+    return data ? toFeedItem(data) : null
+  },
+
+  async getFeedRuling(groupId, checkinId) {
+    const { data, error, status } = await supabase
+      .from('feed_items')
+      .select(FEED_COLUMNS)
+      .eq('group_id', groupId)
+      .eq('item_kind', 'ruling')
+      .eq('payload->>checkin_id', checkinId)
+      .order('sort_at', { ascending: false })
+      .order('item_id', { ascending: false })
+      .limit(1)
       .maybeSingle()
     if (error) throw toBackendError(error, status)
     return data ? toFeedItem(data) : null

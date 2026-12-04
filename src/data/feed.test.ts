@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createFeedRepository } from '@/data/feed'
 import { createFakeBackend } from '@/test/fake-backend'
-import { feedCheckinId, feedCheckins, feedEvent, feedVote } from '@/test/feed-items'
+import { feedCheckinId, feedCheckins, feedEvent, feedRuling, feedVote } from '@/test/feed-items'
 
 describe('feed repository', () => {
   it('pages 20 at a time by keyset, newest first, and stops at the end', async () => {
@@ -69,6 +69,35 @@ describe('feed repository', () => {
     expect(page).toEqual({ items: [], nextCursor: null, hasNewer: false, anchorFound: false })
     expect(backend.getFeedCheckin).toHaveBeenCalledWith('group-1', feedCheckinId(99))
     expect(backend.listFeed).not.toHaveBeenCalled()
+  })
+
+  it("anchors a check-in that didn't count on its ruling sticky (Story 6.6)", async () => {
+    const ruling = feedRuling({
+      checkinId: feedCheckinId(99),
+      sortAt: '2026-11-19T23:58:30.000000+00:00',
+    })
+    const backend = createFakeBackend(undefined, {
+      feed: { 'group-1': [...feedCheckins(4), ruling] },
+    })
+    const page = await createFeedRepository(backend).around('group-1', feedCheckinId(99))
+    expect(backend.getFeedCheckin).toHaveBeenCalledWith('group-1', feedCheckinId(99))
+    expect(backend.getFeedRuling).toHaveBeenCalledWith('group-1', feedCheckinId(99))
+    expect(page.anchorFound).toBe(true)
+    expect(page.anchorItemId).toBe(ruling.id)
+    expect(page.items.map((item) => item.id)).toEqual([
+      feedCheckinId(1),
+      feedCheckinId(2),
+      ruling.id,
+      feedCheckinId(3),
+      feedCheckinId(4),
+    ])
+  })
+
+  it('anchors a visible check-in on itself without looking for a ruling', async () => {
+    const backend = createFakeBackend(undefined, { feed: { 'group-1': feedCheckins(3) } })
+    const page = await createFeedRepository(backend).around('group-1', feedCheckinId(2))
+    expect(page.anchorItemId).toBe(feedCheckinId(2))
+    expect(backend.getFeedRuling).not.toHaveBeenCalled()
   })
 
   it('treats a malformed id as not found without asking the backend', async () => {

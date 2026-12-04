@@ -38,6 +38,7 @@ function ruling(overrides: Partial<FeedRuling> = {}): FeedRuling {
     overturnedById: null,
     overturnedByName: null,
     overturnedAt: null,
+    leftNames: [],
     ...overrides,
   }
 }
@@ -75,6 +76,47 @@ async function findSticky(name = RULED): Promise<HTMLElement> {
   await screen.findByRole('heading', { level: 2, name })
   return sticky()
 }
+
+describe('Who left before it closed (Story 6.6)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+  })
+  afterEach(() => {
+    act(() => dismissToast())
+    vi.useRealTimers()
+  })
+
+  it('the ruling sticky says who left under the line; none: no line', async () => {
+    await renderFeed([
+      ruling({ canOverturn: false, leftNames: ['Ada', 'Sam'] }),
+      ruling({
+        id: 'ruling-2',
+        challengeId: 'ch-2',
+        canOverturn: false,
+        fakeCount: 1,
+        realCount: 0,
+        variant: 'lone',
+      }),
+    ])
+    const node = await findSticky()
+    expect(within(node).getByText('Ada and Sam left before it closed.')).toHaveClass('type-meta')
+    const other = document.querySelector<HTMLElement>('[data-feed-item="ruling-2"]')
+    if (!other) throw new Error('no second ruling')
+    expect(within(other).queryByText(/left before it closed/)).toBeNull()
+  })
+
+  it('the freeze result sticky says who left under the outcome', async () => {
+    const result = feedFreezeResult({ groupId: TEST_GROUP.id, leftNames: ['Cy'] })
+    await renderFeed([result])
+    const node = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(`[data-feed-item="${result.id}"]`)
+      if (!found) throw new Error('no freeze result')
+      return found
+    })
+    expect(within(node).getByText('Cy left before it closed.')).toHaveClass('type-meta')
+  })
+})
 
 describe('Admin overturn on the ruling sticky (Story 5.3)', () => {
   beforeEach(() => {

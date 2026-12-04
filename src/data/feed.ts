@@ -43,8 +43,9 @@ export interface FeedRepository {
   page(groupId: string, cursor: FeedCursor | null): Promise<FeedPage>
   /**
    * A page anchored on a check-in (or a Vote card, `kind` `vote`): up to `FEED_ANCHOR_NEWER` newer
-   * items, the anchor, then up to `FEED_ANCHOR_OLDER` older. `anchorFound` is false (and the page
-   * empty) when it is gone, hidden or in another group.
+   * items, the anchor, then up to `FEED_ANCHOR_OLDER` older. A check-in hidden by a "didn't count"
+   * ruling anchors on its ruling sticky; `anchorItemId` names the item anchored on. `anchorFound` is
+   * false (and the page empty) when it is gone (no ruling either) or in another group.
    */
   around(groupId: string, id: string, kind?: FeedAnchorKind): Promise<FeedPage>
   /** The group's check-ins received since the member's local midnight, newest first. */
@@ -72,10 +73,13 @@ export function createFeedRepository(backend: BackendPort): FeedRepository {
     async around(groupId, id, kind = 'checkin') {
       // A malformed id can never be an item (and would make Postgres raise 22P02).
       if (!UUID.test(id)) return NOT_FOUND
+      // A check-in hidden by a "didn't count" ruling anchors on that ruling sticky (Story 6.6: the
+      // result notification opens `/feed/c/{checkinId}`).
       const anchor =
         kind === 'vote'
           ? await backend.getFeedVote(groupId, id)
-          : await backend.getFeedCheckin(groupId, id)
+          : ((await backend.getFeedCheckin(groupId, id)) ??
+            (await backend.getFeedRuling(groupId, id)))
       if (!anchor) return NOT_FOUND
       const cursor = { sortAt: anchor.sortAt, itemId: anchor.id }
       const [newer, older] = await Promise.all([
@@ -87,6 +91,7 @@ export function createFeedRepository(backend: BackendPort): FeedRepository {
         nextCursor: older.rowCount === FEED_ANCHOR_OLDER ? older.oldest : null,
         hasNewer: newer.rowCount > 0,
         anchorFound: true,
+        anchorItemId: anchor.id,
       }
     },
     today(groupId) {

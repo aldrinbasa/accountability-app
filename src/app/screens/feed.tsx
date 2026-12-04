@@ -160,9 +160,10 @@ function WallFeed({ group }: { group: MyGroup }) {
 
 /**
  * The wall anchored on a deep-linked check-in (`/feed/c/{checkinId}`) or Vote card
- * (`/feed/v/{voteId}`): scrolls to and focuses that item once it is there. Gone, hidden or in another
- * group: the Feed opens at the top with "That's already wrapped up.". (The shell says "Switched to
- * {Group}." when the link moved the focus, Story 6.2.)
+ * (`/feed/v/{voteId}`): scrolls to and focuses that item once it is there. A check-in that didn't
+ * count anchors on its ruling sticky (Story 6.6). Gone, other group, or hidden with no ruling to
+ * anchor on: the Feed opens at the top with "That's already wrapped up.". (The shell says
+ * "Switched to {Group}." when the link moved the focus, Story 6.2.)
  */
 function AnchoredFeed({
   group,
@@ -212,7 +213,10 @@ function AnchoredFeed({
     }
   }, [first])
 
-  return <FeedContent group={group} query={query} anchorId={anchorId} anchorRef={anchorRef} />
+  // The item the page anchored on: the deep-linked one, or the ruling sticky of a check-in that
+  // didn't count (Story 6.6).
+  const anchorItemId = first?.anchorItemId ?? anchorId
+  return <FeedContent group={group} query={query} anchorId={anchorItemId} anchorRef={anchorRef} />
 }
 
 /**

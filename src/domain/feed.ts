@@ -183,6 +183,8 @@ export interface FeedRuling {
   overturnedById: string | null
   overturnedByName: string | null
   overturnedAt: string | null
+  /** Story 6.6: members whose ballot was dropped when they left before it closed (oldest first). */
+  leftNames: string[]
 }
 
 export type FeedItem =
@@ -227,8 +229,16 @@ export interface FeedPage {
   nextCursor: FeedCursor | null
   /** Anchored pages only: newer items exist above this page ("See newest"). */
   hasNewer?: boolean
-  /** Anchored pages only: the deep-linked item was found (false: gone, hidden, other group). */
+  /**
+   * Anchored pages only: the deep-linked item was found (false: gone, other group, or hidden with
+   * no ruling to anchor on).
+   */
   anchorFound?: boolean
+  /**
+   * Anchored pages only: the id of the item the page is anchored on. Usually the deep-linked id; a
+   * check-in hidden by a "didn't count" ruling anchors on that ruling sticky instead (Story 6.6).
+   */
+  anchorItemId?: string
 }
 
 /** Items per page (keyset on `sort_at`, `item_id`). */

@@ -268,6 +268,7 @@ export function voteRulingLine(vote: FeedVote, viewerId: string): string | null 
     overturnedById: vote.overturnedById,
     overturnedByName: vote.overturnedByName,
     overturnedAt: null,
+    leftNames: [],
   }
   return rulingLine(ruling, viewerId)
 }

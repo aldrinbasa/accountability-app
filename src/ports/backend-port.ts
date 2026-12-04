@@ -312,6 +312,11 @@ export interface BackendPort {
    */
   getFeedVote(groupId: string, voteId: string): Promise<FeedItem | null>
   /**
+   * The ruling sticky of a check-in of the group's feed (Story 6.6: a `/feed/c/{checkinId}` link to a
+   * check-in hidden by a "didn't count" ruling anchors on its ruling), or null when there is none.
+   */
+  getFeedRuling(groupId: string, checkinId: string): Promise<FeedItem | null>
+  /**
    * The group's open votes as Feed items (Story 5.6, Today's "Open votes"): challenges still `open`
    * and freeze requests still `pending`, each with the reader's own ballot and `can_vote`.
    */
