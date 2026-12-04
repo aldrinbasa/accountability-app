@@ -1,7 +1,8 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { AuthUser } from '@/domain/auth'
 import type { BackendPort } from '@/ports/backend-port'
 import { useBackendContext } from '@/data/backend-context-value'
+import { clearPushForSignOut, finishPushSignOut, PushPortContext } from '@/data/push'
 
 export type AuthSession =
   | { status: 'loading'; user: null }
@@ -89,9 +90,14 @@ export interface AuthActions {
   signOut(): Promise<void>
 }
 
-/** Sign-in and sign-out through `BackendPort`. Each success updates the shared session at once. */
+/**
+ * Sign-in and sign-out through `BackendPort`. Each success updates the shared session at once.
+ * Sign-out first drops this device's push subscription and its saved row (Story 6.1, best effort,
+ * capped at 3 s) while the session can still delete it.
+ */
 export function useAuthActions(): AuthActions {
   const { backend, session } = useBackendContext('useAuthActions')
+  const push = useContext(PushPortContext)
   return useMemo<AuthActions>(
     () => ({
       sendEmailCode: (email, redirectTo) => backend.sendEmailCode(email, redirectTo),
@@ -112,10 +118,15 @@ export function useAuthActions(): AuthActions {
         return user
       },
       async signOut() {
-        await backend.signOut()
+        try {
+          if (push) await clearPushForSignOut(push, backend)
+          await backend.signOut()
+        } finally {
+          finishPushSignOut()
+        }
         session.setUser(null)
       },
     }),
-    [backend, session],
+    [backend, session, push],
   )
 }

@@ -36,6 +36,9 @@ import type { BackendPort } from '@/ports/backend-port'
 import type { CameraPort } from '@/ports/camera-port'
 import type { ImageEncodePort } from '@/ports/image-encode-port'
 import { BackendProvider } from '@/data/backend-context'
+import { PushPortContext } from '@/data/push'
+import type { PushPort } from '@/ports/push-port'
+import { createFakePush } from '@/test/fake-push'
 import { ImageEncoderContext } from '@/data/image-encoder-context'
 import { INSTALLED_KEY } from '@/data/install-state'
 import { routes } from '@/app/router'
@@ -508,6 +511,8 @@ export function createFakeBackend(
     signOut: vi.fn(async () => {
       user = null
     }),
+    savePushSubscription: vi.fn(async () => 'saved' as const),
+    deletePushSubscription: vi.fn(async () => {}),
     getMyProfile: vi.fn(async () => profile),
     saveProfile: vi.fn(async (displayName: string, timeZone: string) => {
       profile = {
@@ -1257,14 +1262,17 @@ export function withBackend(
   queryClient: QueryClient = createTestQueryClient(),
   camera: CameraPort = createFakeCamera(),
   encoder: ImageEncodePort = createFakeEncoder(),
+  push: PushPort = createFakePush(),
 ) {
   return (
     <QueryClientProvider client={queryClient}>
-      <BackendProvider backend={backend} onSignedOut={onSignedOut}>
-        <ImageEncoderContext.Provider value={encoder}>
-          <CameraPortContext.Provider value={camera}>{children}</CameraPortContext.Provider>
-        </ImageEncoderContext.Provider>
-      </BackendProvider>
+      <PushPortContext.Provider value={push}>
+        <BackendProvider backend={backend} onSignedOut={onSignedOut}>
+          <ImageEncoderContext.Provider value={encoder}>
+            <CameraPortContext.Provider value={camera}>{children}</CameraPortContext.Provider>
+          </ImageEncoderContext.Provider>
+        </BackendProvider>
+      </PushPortContext.Provider>
     </QueryClientProvider>
   )
 }
@@ -1279,6 +1287,7 @@ export function renderRoutes(
     queryClient?: QueryClient
     camera?: CameraPort
     encoder?: ImageEncodePort
+    push?: PushPort
   } = {},
 ) {
   const router = createMemoryRouter(routes, { initialEntries, initialIndex: options.initialIndex })
@@ -1291,6 +1300,7 @@ export function renderRoutes(
       queryClient,
       options.camera,
       options.encoder,
+      options.push,
     ),
   )
   return { router, backend, queryClient, ...utils }

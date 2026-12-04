@@ -12,6 +12,8 @@ import { BackendProvider } from '@/data/backend-context'
 import { ImageEncoderContext } from '@/data/image-encoder-context'
 import { clearPhotoCache } from '@/data/photo-url'
 import { clearPostMoment } from '@/data/post-moment'
+import { dropPushOnSessionEnd, PushPortContext } from '@/data/push'
+import { usePushSubscriptionSync } from '@/data/push-session'
 import { createAppQueryClient } from '@/data/query-client'
 import {
   createQueryPersistence,
@@ -34,6 +36,12 @@ function ClearPhotosWhenSignedOut() {
   useEffect(() => {
     if (status === 'signed-out') void clearPhotoCache()
   }, [status])
+  return null
+}
+
+/** Keeps this device's push subscription saved while signed in and allowed (Story 6.1). */
+function PushSubscriptionSync() {
+  usePushSubscriptionSync()
   return null
 }
 
@@ -64,31 +72,39 @@ export function App() {
   )
   const [router] = useState(createAppRouter)
 
+  // A tapped notification asks an open window to route (Story 6.1): in place, no reload.
+  useEffect(() => adapters.push.onOpenUrl((path) => void router.navigate(path)), [router])
+
   return (
     <QueryClientProvider client={queryClient}>
-      {/* A session that ends (sign-out, other tab, expiry, another account) stops saving the
+      <PushPortContext.Provider value={adapters.push}>
+        {/* A session that ends (sign-out, other tab, expiry, another account) stops saving the
           query cache and deletes that user's saved copy, then drops every cached query and the
           account's device state (focused group, last-seen member counts) and the cached photos. The check-in outbox
           stays on the device (only a confirmed sign-out in Settings clears it). */}
-      <BackendProvider
-        backend={adapters.backend}
-        onSignedOut={() => {
-          void persistence.stop()
-          queryClient.clear()
-          clearAccountDeviceState()
-          clearPostMoment()
-          void clearPhotoCache()
-        }}
-      >
-        <ClearPhotosWhenSignedOut />
-        <RestoredQueryCache persistence={persistence}>
-          <ImageEncoderContext.Provider value={adapters.imageEncoder}>
-            <CameraPortContext.Provider value={adapters.camera}>
-              <RouterProvider router={router} />
-            </CameraPortContext.Provider>
-          </ImageEncoderContext.Provider>
-        </RestoredQueryCache>
-      </BackendProvider>
+        <BackendProvider
+          backend={adapters.backend}
+          onSignedOut={() => {
+            void persistence.stop()
+            queryClient.clear()
+            clearAccountDeviceState()
+            clearPostMoment()
+            // Story 6.1: the old account's pushes stop landing on this device.
+            dropPushOnSessionEnd(adapters.push)
+            void clearPhotoCache()
+          }}
+        >
+          <ClearPhotosWhenSignedOut />
+          <PushSubscriptionSync />
+          <RestoredQueryCache persistence={persistence}>
+            <ImageEncoderContext.Provider value={adapters.imageEncoder}>
+              <CameraPortContext.Provider value={adapters.camera}>
+                <RouterProvider router={router} />
+              </CameraPortContext.Provider>
+            </ImageEncoderContext.Provider>
+          </RestoredQueryCache>
+        </BackendProvider>
+      </PushPortContext.Provider>
       <Toaster />
       <UpdatePrompt />
     </QueryClientProvider>

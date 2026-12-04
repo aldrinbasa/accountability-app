@@ -9,11 +9,19 @@ import { CacheFirst } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
 import { PHOTO_CACHE_MAX_ENTRIES, PHOTO_CACHE_NAME } from '@/domain/photo-cache'
+import {
+  parsePushPayload,
+  PUSH_FALLBACK_URL,
+  PUSH_OPEN_MESSAGE,
+  pushNotificationContent,
+  safeAppPath,
+} from '@/domain/push'
 
 declare let self: ServiceWorkerGlobalScope
 
 // vite-plugin-pwa (injectManifest) replaces self.__WB_MANIFEST with the build's asset list (app
-// shell, fonts, icons, manifest). The one runtime cache is check-in photos (Story 3.4); push comes later.
+// shell, fonts, icons, manifest). The one runtime cache is check-in photos (Story 3.4). Push and
+// notification taps since Story 6.1 (bottom of this file).
 cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
 
@@ -51,4 +59,55 @@ registerRoute(
 // Lets the page activate a waiting worker when the user accepts an update (prompt mode).
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting()
+})
+
+// Push (Story 6.1, AD-13). Every push shows a notification: iOS revokes a subscription that gets
+// pushes without one. The payload's title, body, tag and data.url are used when present; anything
+// missing or malformed falls back to "Proofy" / "Something new is waiting in Proofy." and
+// /notifications. Story 6.2 builds the text from the notification copy table instead.
+const NOTIFICATION_ICON = '/icons/icon-192.png'
+
+function pushText(event: PushEvent): string | null {
+  try {
+    return event.data?.text() ?? null
+  } catch {
+    return null
+  }
+}
+
+self.addEventListener('push', (event) => {
+  const content = pushNotificationContent(parsePushPayload(pushText(event)))
+  event.waitUntil(
+    self.registration.showNotification(content.title, {
+      body: content.body,
+      icon: NOTIFICATION_ICON,
+      data: { url: content.url },
+      ...(content.tag ? { tag: content.tag } : {}),
+    }),
+  )
+})
+
+// A tap: close it, then route an open Proofy window in place (the app listens for the message and
+// navigates without a reload) and focus it, or open a new window at the url.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const data = event.notification.data as { url?: unknown } | null
+  const url = safeAppPath(data?.url) ?? PUSH_FALLBACK_URL
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const ours = windows.filter((client) => new URL(client.url).origin === self.location.origin)
+      // The window the member is looking at first, then any visible one, then any.
+      const open =
+        ours.find((client) => client.focused) ??
+        ours.find((client) => client.visibilityState === 'visible') ??
+        ours[0]
+      if (open) {
+        open.postMessage({ type: PUSH_OPEN_MESSAGE, url })
+        await open.focus().catch(() => undefined)
+        return
+      }
+      await self.clients.openWindow(url)
+    })(),
+  )
 })

@@ -3,6 +3,14 @@ import { DEFAULT_NEXT_PATH, sanitizeNext } from '@/domain/next-path'
 /** Where the full-screen install guide lives. */
 export const INSTALL_PATH = '/install'
 
+/**
+ * The iOS Safari-tab banner (Story 1.5), reused wherever push needs the home-screen app (Story 6.1).
+ */
+export const INSTALL_BANNER_COPY = {
+  text: 'Reminders need Proofy on your home screen.',
+  showMeHow: 'Show me how',
+} as const
+
 /** The Today Hint comes back at most once a week after "Not now". */
 export const HINT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
 

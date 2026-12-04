@@ -34,6 +34,7 @@ import type {
   TaskDetails,
 } from '@/domain/plan'
 import type { Profile } from '@/domain/profile'
+import type { PushDeviceSubscription } from '@/domain/push'
 import type { TimeZoneState } from '@/domain/time-zones'
 import type { TodayItem, TodaySummary } from '@/domain/today'
 import type { Streak } from '@/domain/streaks'
@@ -64,6 +65,15 @@ export interface BackendPort {
   signInWithGoogle(redirectTo: string): Promise<void>
   /** End this device's session. */
   signOut(): Promise<void>
+
+  /**
+   * Story 6.1: upsert this device's push subscription for the signed-in user, keyed by `endpoint`
+   * (the database refreshes `last_seen_at`). `taken`: the endpoint is saved for another account, so
+   * the caller replaces the browser subscription and saves the new one.
+   */
+  savePushSubscription(subscription: PushDeviceSubscription): Promise<'saved' | 'taken'>
+  /** Story 6.1: delete the signed-in user's row for `endpoint` (no row: nothing happens). */
+  deletePushSubscription(endpoint: string): Promise<void>
 
   /** The signed-in member's own profile, or null before Setup. */
   getMyProfile(): Promise<Profile | null>

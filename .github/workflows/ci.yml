@@ -158,7 +158,11 @@ jobs:
             exit 1
           fi
           echo "DB_URL=$DB_URL" >> "$GITHUB_ENV"
+      # Story 6.1: a public VAPID key so push reads "Off", not "Not available here" (e2e/push.spec.ts).
+      # Public by design and test-only: its private half was never kept, so nothing can push with it.
       - run: npm run build
+        env:
+          VITE_VAPID_PUBLIC_KEY: BDjPIjb--lPv8WtF__f5i1MIWkjNUlgs5czFHnR-Qoc6qFHxFQBcoNYcOmPh2MYpwotsMw-lIzBaafylfDpt-_Q
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
       - name: Playwright

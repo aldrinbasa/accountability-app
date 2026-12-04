@@ -1,14 +1,12 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { BellRinging, DeviceMobile } from '@phosphor-icons/react'
-import { INSTALL_PATH, installNotice } from '@/domain/install'
+import { INSTALL_BANNER_COPY, INSTALL_PATH, installNotice } from '@/domain/install'
 import { dismissInstallHint, promptInstall, useInstallState } from '@/data/install-state'
 import { Banner } from '@/ui/banner'
 import { Hint } from '@/ui/hint'
 
 const NOTICE_COPY = {
-  banner: 'Reminders need Proofy on your home screen.',
-  showMeHow: 'Show me how',
   hint: 'Proofy works best from your home screen. Full screen, one tap away.',
   install: 'Install',
   notNow: 'Not now',
@@ -41,8 +39,11 @@ export function InstallNotice() {
 
   if (notice === 'banner') {
     return (
-      <Banner icon={BellRinging} action={{ label: NOTICE_COPY.showMeHow, onClick: openGuide }}>
-        {NOTICE_COPY.banner}
+      <Banner
+        icon={BellRinging}
+        action={{ label: INSTALL_BANNER_COPY.showMeHow, onClick: openGuide }}
+      >
+        {INSTALL_BANNER_COPY.text}
       </Banner>
     )
   }

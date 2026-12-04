@@ -10,6 +10,7 @@ import { todayHeading } from '@/app/screens/today-heading'
 import { useTabNavigation } from '@/app/shell/use-tab-navigation'
 import { EmptyState } from '@/ui/empty-state'
 import { InstallNotice } from '@/features/install/install-notice'
+import { PushOffHint } from '@/features/notify/push-off-hint'
 import { CreateGroupScreen } from '@/features/group/create-group-screen'
 import { useFocusedGroup } from '@/features/group/use-focused-group'
 import { useGroupNotices } from '@/features/group/use-group-notices'
@@ -28,7 +29,7 @@ import { useTodayScore } from '@/features/today/use-today-score'
  * Today for one group: the member-local day name as the one h1, the week line under it ("Week 4 of
  * the grind · 6 of 9 done", hidden when nothing is planned this week), the Score sticker beside the
  * heading and the rank chip under the week line (Story 4.1; a group of one shows the sticker, never the chip), the install
- * notice, the waiting state on top in a waiting group, then the plan sections and "+ Add" (Story
+ * notice, the push-off Hint (Story 6.1), the waiting state on top in a waiting group, then the plan sections and "+ Add" (Story
  * 2.5), then the Open votes (Story 5.6; an active group also gets the ritual Hint on top), then the
  * Friends today strip (Story 3.5). The outbox's photo-waiting and rejection Banners (Story 3.3, every
  * group's entries) sit under the week line. After a post the polaroid drops as an overlay and
@@ -65,6 +66,8 @@ function GroupToday({ group }: { group: MyGroup }) {
       {/* The last post's drop: a fixed overlay, then the strip's first mini (Story 3.5). */}
       <PostMoment groupId={group.id} />
       <InstallNotice />
+      {/* Story 6.1: push blocked or declined; everything still shows here (FR-35). */}
+      <PushOffHint />
       {isWaiting(group) ? <WaitingEmptyState group={group} /> : <RitualHint groupId={group.id} />}
       {/* One Plan sheet host per group: "+ Add" and a row's Edit open it. */}
       <PlanSheetHost key={group.id} groupId={group.id}>

@@ -1,8 +1,8 @@
 import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
 import type { AuthErrorCode } from '@/domain/auth'
 import type { BackendErrorCode } from '@/domain/error-codes'
+import { givenNameOf } from '@/adapters/supabase/auth'
 import {
-  givenNameOf,
   keysetFilter,
   supabaseBackendAdapter as adapter,
   toFeedItem,

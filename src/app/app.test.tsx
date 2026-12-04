@@ -19,6 +19,7 @@ import {
   TEST_USER,
   type FakeBackend,
 } from '@/test/fake-backend'
+import type { FakePush } from '@/test/fake-push'
 
 const GYM: TodayItem = {
   commitmentId: 'c-gym',
@@ -48,17 +49,23 @@ async function until(done: () => Promise<boolean>, what: string): Promise<void> 
 }
 
 // Signed in through a fake backend: no Supabase client in tests.
-const fake = vi.hoisted(() => ({ backend: null as unknown as FakeBackend }))
+const fake = vi.hoisted(() => ({
+  backend: null as unknown as FakeBackend,
+  push: null as unknown as FakePush,
+}))
 vi.mock('@/app/composition', async () => {
   const { createFakeBackend } = await import('@/test/fake-backend')
   fake.backend = createFakeBackend()
   const { createFakeCamera } = await import('@/test/fake-camera')
   const { createFakeEncoder } = await import('@/test/fake-image-encoder')
+  const { createFakePush } = await import('@/test/fake-push')
+  fake.push = createFakePush()
   return {
     adapters: {
       backend: fake.backend,
       camera: createFakeCamera(),
       imageEncoder: createFakeEncoder(),
+      push: fake.push,
     },
   }
 })
@@ -83,12 +90,21 @@ describe('App', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
+    // The app's router reads the page URL (the notification test moves it): reset it.
+    window.history.replaceState(null, '', '/')
   })
 
   it('opens Today inside the shell, headed by the day name', async () => {
     render(<App />)
     expect(await screen.findByRole('heading', { level: 1, name: 'Friday' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+  })
+
+  it('a tapped notification routes the open window in place (Story 6.1)', async () => {
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Friday' })).toBeInTheDocument()
+    act(() => fake.push.openUrl('/me/settings'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
   })
 
   it('shows "Update ready." for a waiting worker; Update activates it', async () => {
