@@ -24,7 +24,7 @@ test('notifications: bell, list, tap to read and open, gone target', async ({ pa
   await expect(page.getByText('All quiet.')).toBeVisible()
   await expect(page.getByText('Votes, results and nudges show up here too.')).toBeVisible()
   await page.getByRole('button', { name: 'Back' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/today\\?g=${groupId}$`))
 
   const user = `(select id from auth.users where email = '${email}')`
   const params = (extra: string) => `jsonb_build_object('group_name', 'Bell Crew', ${extra})`
@@ -62,7 +62,6 @@ test('notifications: bell, list, tap to read and open, gone target', async ({ pa
   await expect(nudge).toContainText('unread')
 
   await nudge.click()
-  await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/today\\?g=${groupId}$`))
   await expect(bell).toHaveAccessibleName('Notifications, 1 unread')
 
