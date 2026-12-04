@@ -493,6 +493,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"notifications": {
+                  Row: {
+                    "created_at": string,"dedupe_key": string | null,"group_id": string,"id": string,"params": NonNullable<Json>,"push_attempts": number,"push_claimed_at": string | null,"push_status": string | null,"push_wanted": boolean,"pushed_at": string | null,"read_at": string | null,"reminder_id": string | null,"session_id": string | null,"target_id": string | null,"target_kind": string | null,"type": string,"updated_at": string,"user_id": string,"week_start": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"dedupe_key"?: string | null,"group_id": string,"id"?: string,"params"?: NonNullable<Json>,"push_attempts"?: number,"push_claimed_at"?: string | null,"push_status"?: string | null,"push_wanted"?: boolean,"pushed_at"?: string | null,"read_at"?: string | null,"reminder_id"?: string | null,"session_id"?: string | null,"target_id"?: string | null,"target_kind"?: string | null,"type": string,"updated_at"?: string,"user_id": string,"week_start"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"dedupe_key"?: string | null,"group_id"?: string,"id"?: string,"params"?: NonNullable<Json>,"push_attempts"?: number,"push_claimed_at"?: string | null,"push_status"?: string | null,"push_wanted"?: boolean,"pushed_at"?: string | null,"read_at"?: string | null,"reminder_id"?: string | null,"session_id"?: string | null,"target_id"?: string | null,"target_kind"?: string | null,"type"?: string,"updated_at"?: string,"user_id"?: string,"week_start"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notifications_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"overturns": {
                   Row: {
                     "admin_id": string,"challenge_id": string,"created_at": string,"group_id": string,"id": string,"updated_at": string
@@ -910,6 +936,9 @@ isOneToOne: false
                            },
 "leave_group":
 { Args: { "p_group_id": string }; Returns: undefined
+                           },
+"mark_notification_read":
+{ Args: { "p_id": string }; Returns: string
                            },
 "my_freeze_options":
 { Args: { "p_group_id": string }; Returns: {
