@@ -83,7 +83,7 @@ runs:
       shell: bash
       run: |
         if ls -d supabase/functions/*/ >/dev/null 2>&1; then
-          supabase functions deploy --use-api
+          supabase functions deploy --use-api --yes
         else
           echo "No Edge Functions yet."
         fi
