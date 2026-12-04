@@ -37,8 +37,8 @@ select is(
    from pg_catalog.pg_constraint c
    join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
    where c.conrelid = 'public.notifications'::regclass and c.contype = 'f'),
-  array['group_id:c', 'session_id:n', 'user_id:c'],
-  'user_id and group_id cascade on delete; session_id is set null; reminder_id has no foreign key'
+  array['group_id:c', 'reminder_id:n', 'session_id:n', 'user_id:c'],
+  'user_id and group_id cascade on delete; session_id and reminder_id (Story 6.4) are set null'
 );
 select is(
   (select pg_catalog.array_agg(c.conname::text order by c.conname::text collate "C")
