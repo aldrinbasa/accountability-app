@@ -35,6 +35,7 @@ import type {
 } from '@/domain/plan'
 import type { AppNotification, NotificationCursor } from '@/domain/notifications'
 import type { Profile } from '@/domain/profile'
+import type { MyReminder } from '@/domain/reminders'
 import type { PushDeviceSubscription } from '@/domain/push'
 import type { TimeZoneState } from '@/domain/time-zones'
 import type { TodayItem, TodaySummary } from '@/domain/today'
@@ -218,6 +219,18 @@ export interface BackendPort {
    * or `commitment_ended`.
    */
   endCommitment(commitmentId: string): Promise<{ endsAfterWeekStart: string }>
+
+  /**
+   * Story 6.4 `get_my_reminders`: every reminder of the caller in their current groups, on habits
+   * that are still active and tasks whose session has not ended, ordered by group, title and time.
+   */
+  listMyReminders(): Promise<MyReminder[]>
+  /**
+   * Story 6.4 `set_reminders`: replaces the caller's reminder times (`HH:MM`) on one habit or task
+   * (an empty list removes them all). Rejects with `not_member`, `commitment_ended` or
+   * `rate_limited` (more than 10 times).
+   */
+  setReminders(commitmentId: string, times: readonly string[]): Promise<void>
 
   /**
    * `get_checkin_targets`: what the camera's picker lists for the member in a group, due today first,

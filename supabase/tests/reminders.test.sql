@@ -12,7 +12,7 @@
 -- November 2026: GMT in London (UTC+0), NZDT in Auckland (UTC+13); week D = Mon 16 Nov. March 2026:
 -- London springs forward on Sun 29 Mar (GMT -> BST).
 begin;
-select plan(70);
+select plan(74);
 
 select tests.create_supabase_user('alice');
 select tests.create_supabase_user('bob');
@@ -355,12 +355,16 @@ select lives_ok(
 reset role;
 select pg_catalog.set_config('test.d1', pg_temp.add_plan('dave', 'g1', 'walk', array[1]::smallint[], null, '2026-11-16')::text, true);
 select pg_temp.add_day_sessions(current_setting('test.d1')::uuid, '2026-11-16', array[1]::smallint[]);
+select pg_catalog.set_config('test.d2', pg_temp.add_task('dave', 'g1', 'groceries', 'Dave run', '2026-11-20', '2026-11-16 05:00+00')::text, true);
 select tests.authenticate_as('dave');
 select public.set_reminders(current_setting('test.d1')::uuid, array['07:00']::time[]);
+select public.set_reminders(current_setting('test.d2')::uuid, array['09:00']::time[]);
 select public.leave_group(current_setting('test.g1')::uuid);
 select throws_ok(
   format($$ select public.set_reminders(%L, array['08:00']::time[]) $$, current_setting('test.d1')),
   'P0001', 'not_member', 'after leaving, set_reminders raises not_member');
+select is((select count(*)::integer from public.get_my_reminders()), 0,
+  'after leaving, get_my_reminders lists nothing of that group (not even an open task)');
 
 -- a2: alice, Study, 3 times per week, 20:00. a3: Run, every day, 08:30 added at 09:00.
 reset role;
@@ -369,6 +373,10 @@ select pg_temp.add_session(current_setting('test.a2')::uuid, '2026-11-16', s::sm
 from generate_series(1, 3) s;
 select pg_catalog.set_config('test.a3', pg_temp.add_plan('alice', 'g1', 'run', array[1, 2, 3, 4, 5, 6, 7]::smallint[], null, '2026-11-16')::text, true);
 select pg_temp.add_day_sessions(current_setting('test.a3')::uuid, '2026-11-16', array[1, 2, 3, 4, 5, 6, 7]::smallint[]);
+-- a7: alice, Meditate, 7 times per week, 23:50 (the catch-up just after midnight).
+select pg_catalog.set_config('test.a7', pg_temp.add_plan('alice', 'g1', 'meditate', null, 7::smallint, '2026-11-16')::text, true);
+select pg_temp.add_session(current_setting('test.a7')::uuid, '2026-11-16', s::smallint, '2026-11-16', '2026-11-22')
+from generate_series(1, 7) s;
 -- s1: alice in Solo (waiting group), Read every day, 10:00.
 select pg_catalog.set_config('test.s1', pg_temp.add_plan('alice', 'g2', 'read', array[1, 2, 3, 4, 5, 6, 7]::smallint[], null, '2026-11-16')::text, true);
 select pg_temp.add_day_sessions(current_setting('test.s1')::uuid, '2026-11-16', array[1, 2, 3, 4, 5, 6, 7]::smallint[]);
@@ -377,6 +385,7 @@ select pg_catalog.set_config('test.b1', pg_temp.add_plan('bob', 'g1', 'yoga', ar
 select pg_temp.add_day_sessions(current_setting('test.b1')::uuid, '2026-11-16', array[2]::smallint[]);
 select tests.authenticate_as('alice');
 select public.set_reminders(current_setting('test.a2')::uuid, array['20:00']::time[]);
+select public.set_reminders(current_setting('test.a7')::uuid, array['23:50']::time[]);
 select public.set_reminders(current_setting('test.s1')::uuid, array['10:00']::time[]);
 select tests.authenticate_as('bob');
 select public.set_reminders(current_setting('test.b1')::uuid, array['07:00']::time[]);
@@ -488,7 +497,7 @@ select tests.authenticate_as('alice');
 select is(
   (select string_agg(r.group_name || ':' || r.kind || ':' || r.title || ':' || r.local_time, ', ')
    from public.get_my_reminders() r),
-  'Crew:task:Grocery run:09:00, Crew:task:Grocery run:18:00, Crew:commitment:Gym:07:00, Crew:commitment:Gym:12:00, Crew:commitment:Run:08:30, Crew:commitment:Study:20:00, Crew:commitment:Yoga:07:00, Solo:commitment:Read:10:00',
+  'Crew:task:Grocery run:09:00, Crew:task:Grocery run:18:00, Crew:commitment:Gym:07:00, Crew:commitment:Gym:12:00, Crew:commitment:Meditate:23:50, Crew:commitment:Run:08:30, Crew:commitment:Study:20:00, Crew:commitment:Yoga:07:00, Solo:commitment:Read:10:00',
   'get_my_reminders lists active habits and open tasks by group, title and time (not the ended one)');
 reset role;
 select pg_temp.check_in((select s.id from public.sessions s where s.commitment_id = current_setting('test.t1')::uuid),
@@ -500,6 +509,22 @@ select tests.freeze_time('2026-11-20 12:00:00+00');
 select tests.authenticate_as('alice');
 select ok(not exists (select 1 from public.get_my_reminders() r where r.commitment_id = current_setting('test.t1')::uuid),
   'a task whose session ended leaves get_my_reminders');
+reset role;
+
+-- ===== Step 6: catch-up just after midnight =====
+-- Thu 19 Nov 00:20: the tick was paused since Wed 23:49; Wednesday's 23:50 is caught up (yesterday).
+select tests.freeze_time('2026-11-19 00:20:00+00');
+select private.tick_step_6_reminders();
+select ok(pg_temp.fired('a7', '23:50', '2026-11-18'), 'a catch-up just after midnight queues yesterday''s reminder');
+
+-- ===== get_my_reminders: another member, signed out =====
+select tests.authenticate_as('bob');
+select is(
+  (select string_agg(r.group_name || ':' || r.title || ':' || r.local_time, ', ') from public.get_my_reminders() r),
+  'Crew:Yoga:07:00', 'get_my_reminders lists only the caller''s own reminders');
+select tests.clear_authentication();
+select throws_ok($$ select * from public.get_my_reminders() $$, '42501', null,
+  'signed out (anon), get_my_reminders is refused');
 reset role;
 
 -- ===== Step 6: a member in a non-UTC zone =====

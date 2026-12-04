@@ -3,6 +3,12 @@ import type { ActivitySelection, ScheduleType } from '@/domain/activities'
 import { errorCopy } from '@/domain/error-codes'
 import { MY_PLAN_COPY } from '@/domain/my-plan'
 import {
+  reminderNote,
+  remindersFailedText,
+  reminderTimes,
+  type ReminderEntry,
+} from '@/domain/reminders'
+import {
   addedToast,
   COMMITMENT_ERROR_ORDER,
   DEFAULT_SCHEDULE_TYPE,
@@ -35,8 +41,10 @@ import {
 } from '@/domain/plan'
 import { useGroupActivities, usePresetActivities } from '@/data/activities'
 import { useAddCommitment, usePlanPreview } from '@/data/plan'
+import { useSetReminders } from '@/data/reminders'
 import { useSaveFlow, type SaveFailure } from '@/data/save-flow'
 import { Button } from '@/ui/button'
+import { cn } from '@/ui/lib/utils'
 import { DateField } from '@/ui/date-field'
 import { FieldError } from '@/ui/field-error'
 import { InlineRetry } from '@/ui/inline-retry'
@@ -50,6 +58,7 @@ import { CommitmentEditView } from '@/features/plan/commitment-edit-view'
 import type { DeleteTarget } from '@/features/plan/delete-task-sheet'
 import type { EndTarget } from '@/features/plan/end-commitment-sheet'
 import type { PlanSheetRequest } from '@/features/plan/plan-sheet-context'
+import { RemindersField } from '@/features/plan/reminders-field'
 import { TaskEditView } from '@/features/plan/task-edit-view'
 import { TaskFormView } from '@/features/plan/task-form-view'
 
@@ -102,7 +111,9 @@ function sheetTitle(request: PlanSheetRequest): string {
  * week, End date (optional) and the start note from `plan_preview`; Task mode has Activity, Name
  * and Deadline. In edit mode ("Edit task" or "Edit habit", Story 2.6) the switch is hidden. Save is
  * coral and pinned to the bottom. Unsaved input asks "Discard this?" on close; focus is trapped
- * and returns to the opener. Reminders arrive in Epic 6.
+ * and returns to the opener. Every mode has the Reminders field (Story 6.4); Save writes the habit
+ * or task first, then its reminders (`set_reminders`). An edit opened from My reminders
+ * (`focus: 'reminders'`) starts on that field.
  */
 export function PlanSheet({
   open,
@@ -132,8 +143,10 @@ export function PlanSheet({
       {/* The sheet unmounts its content when closed, so every open starts from a fresh form. */}
       {request.mode === 'edit' && request.kind === 'commitment' ? (
         <CommitmentEditView
+          key={request.commitmentId}
           groupId={groupId}
           commitmentId={request.commitmentId}
+          focusReminders={request.focus === 'reminders'}
           onDirtyChange={setDirty}
           onSaved={() => change(false)}
           onEnd={(commitment) => {
@@ -144,8 +157,10 @@ export function PlanSheet({
         />
       ) : request.mode === 'edit' ? (
         <TaskEditView
+          key={request.commitmentId}
           groupId={groupId}
           commitmentId={request.commitmentId}
+          focusReminders={request.focus === 'reminders'}
           onDirtyChange={setDirty}
           onSaved={() => change(false)}
           onDelete={(task) => {
@@ -212,25 +227,44 @@ function CommitmentFormView({ groupId, onDirtyChange, onSaved }: CommitmentFormV
   const presets = usePresetActivities().data ?? []
   const groupActivities = useGroupActivities(groupId).data ?? []
   const addCommitment = useAddCommitment(groupId)
+  const setReminders = useSetReminders()
 
   const [form, setForm] = useState<CommitmentForm>(EMPTY_FORM)
+  const [reminders, setReminderEntries] = useState<ReminderEntry[]>([])
+  // The habit was added but its reminders failed: Retry and Save only send the reminders, and
+  // the habit's fields stay as saved (inert) with a failure line that says so.
+  const added = useRef<{ result: AddCommitmentResult; plan: AddCommitmentInput } | null>(null)
+  const [savedName, setSavedName] = useState<string | null>(null)
+  const saveRef = useRef<HTMLButtonElement>(null)
   // Errors shown since the last Save; each one clears as soon as its input is valid.
   const [shown, setShown] = useState<ReadonlySet<ErrorKey>>(new Set())
   // The server refused the end date (no preview to check it against first).
   const [serverEndDateError, setServerEndDateError] = useState(false)
   // The server answered schedule_type_locked for this activity: the type it must be.
   const [serverLock, setServerLock] = useState<{ key: string; type: ScheduleType } | null>(null)
-  const flow = useSaveFlow<AddCommitmentInput, AddCommitmentResult>({
-    run: (input) => addCommitment.mutateAsync(input),
-    onSaved: (result, input, live) => {
-      // Saved even if the sheet was discarded meanwhile, so the toast always shows.
-      showToast(
-        addedToast(selectionName(input.activity, presets, groupActivities), result.startsOn),
-      )
-      // Stays busy while the sheet closes.
+  const flow = useSaveFlow<{ plan: AddCommitmentInput; times: string[] }, AddCommitmentResult>({
+    run: async ({ plan, times }) => {
+      let result = added.current?.result ?? null
+      if (result === null) {
+        result = await addCommitment.mutateAsync(plan)
+        added.current = { result, plan }
+        // The habit exists now: say so at once (even if its reminders fail or the sheet closes).
+        const name = selectionName(plan.activity, presets, groupActivities)
+        showToast(addedToast(name, result.startsOn))
+        setSavedName(name)
+      }
+      if (times.length > 0) {
+        await setReminders.mutateAsync({ commitmentId: result.commitmentId, times })
+      }
+      return result
+    },
+    onSaved: (_result, _input, live) => {
+      // Stays busy while the sheet closes (the toast showed when the habit saved).
       if (live) onSaved()
     },
-    onError: (code, input) => {
+    onError: (code, { plan: input }) => {
+      // Only the reminders failed (the habit is saved): Retry sends them again.
+      if (added.current !== null) return 'failed'
       if (code === 'schedule_type_locked') {
         setServerLock({
           key: selectionKey(input.activity) ?? '',
@@ -280,8 +314,8 @@ function CommitmentFormView({ groupId, onDirtyChange, onSaved }: CommitmentFormV
   const validation = validateCommitment(effective, minEndDate)
 
   useEffect(() => {
-    onDirtyChange(isCommitmentFormDirty(form))
-  }, [form, onDirtyChange])
+    onDirtyChange(isCommitmentFormDirty(form) || reminders.some((entry) => entry.value !== null))
+  }, [form, reminders, onDirtyChange])
 
   useEffect(() => {
     if (focusTick === 0 || focusKey === null) return
@@ -326,6 +360,14 @@ function CommitmentFormView({ groupId, onDirtyChange, onSaved }: CommitmentFormV
   function save(event?: FormEvent) {
     event?.preventDefault()
     if (flow.isBusy()) return
+    // The habit is saved (its fields are inert): only the reminders are left to send.
+    if (added.current !== null) {
+      void flow.send({
+        plan: added.current.plan,
+        times: reminderTimes(reminders.map((entry) => entry.value)),
+      })
+      return
+    }
     if (hasErrors(validation) || form.activity === null) {
       const keys = COMMITMENT_ERROR_ORDER.filter((k) => validation[k] !== undefined)
       setShown(new Set(keys))
@@ -334,8 +376,16 @@ function CommitmentFormView({ groupId, onDirtyChange, onSaved }: CommitmentFormV
       if (first) focusError(first)
       return
     }
-    void flow.send(toAddCommitmentInput(groupId, { ...effective, activity: form.activity }))
+    void flow.send({
+      plan: toAddCommitmentInput(groupId, { ...effective, activity: form.activity }),
+      times: reminderTimes(reminders.map((entry) => entry.value)),
+    })
   }
+
+  // The fields just went inert: keep keyboard focus in the sheet, on Save.
+  useEffect(() => {
+    if (savedName !== null) saveRef.current?.focus()
+  }, [savedName])
 
   const activityError = shown.has('activity') ? validation.activity : undefined
   const daysError = shown.has('days') ? validation.days : undefined
@@ -355,82 +405,97 @@ function CommitmentFormView({ groupId, onDirtyChange, onSaved }: CommitmentFormV
   return (
     <form noValidate className="flex flex-col" onSubmit={save}>
       <div className="flex flex-col gap-5 pb-1">
-        <div ref={activityRef} className="flex flex-col gap-2">
-          <p id={activityLabelId} className="type-label text-muted">
-            {PLAN_COPY.activity}
-          </p>
-          <ActivityPicker
-            presets={presets}
-            groupActivities={groupActivities}
-            value={form.activity}
-            onChange={(activity: ActivitySelection) => update({ activity })}
-            labelledBy={activityLabelId}
-            describedBy={activityError ? activityErrorId : undefined}
-          />
-          {activityError ? <FieldError id={activityErrorId}>{activityError}</FieldError> : null}
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <p id={scheduleLabelId} className="type-label text-muted">
-            {PLAN_COPY.schedule}
-          </p>
-          <SegmentedSwitch
-            options={SCHEDULE_TYPE_OPTIONS}
-            value={scheduleType}
-            onChange={(type) => update({ scheduleType: type })}
-            labelledBy={scheduleLabelId}
-            locked={lockedType !== null}
-            lockedNote={lockedType !== null ? lockedNote(activityName, lockedType) : undefined}
-            announceNote={fromServerLock}
-          />
-        </div>
-
-        {scheduleType === 'fixed_days' ? (
-          <div className="flex flex-col gap-2">
-            <p id={daysLabelId} className="type-label text-muted">
-              {PLAN_COPY.days}
+        <div
+          className={cn('flex flex-col gap-5', savedName !== null && 'opacity-60')}
+          inert={savedName !== null}
+          data-saved={savedName !== null || undefined}
+        >
+          <div ref={activityRef} className="flex flex-col gap-2">
+            <p id={activityLabelId} className="type-label text-muted">
+              {PLAN_COPY.activity}
             </p>
-            <WeekdaySelector
-              ref={daysRef}
-              days={WEEKDAY_OPTIONS}
-              value={form.days}
-              onChange={(days) => update({ days })}
-              labelledBy={daysLabelId}
-              describedBy={daysError ? daysErrorId : undefined}
-              invalid={daysError !== undefined}
+            <ActivityPicker
+              presets={presets}
+              groupActivities={groupActivities}
+              value={form.activity}
+              onChange={(activity: ActivitySelection) => update({ activity })}
+              labelledBy={activityLabelId}
+              describedBy={activityError ? activityErrorId : undefined}
             />
-            {daysError ? <FieldError id={daysErrorId}>{daysError}</FieldError> : null}
+            {activityError ? <FieldError id={activityErrorId}>{activityError}</FieldError> : null}
           </div>
-        ) : (
+
           <div className="flex flex-col gap-2">
-            <p id={targetLabelId} className="type-label text-muted">
-              {PLAN_COPY.timesPerWeek}
+            <p id={scheduleLabelId} className="type-label text-muted">
+              {PLAN_COPY.schedule}
             </p>
-            <Stepper
-              value={form.target}
-              onChange={(target) => update({ target })}
-              min={TARGET_MIN}
-              max={TARGET_MAX}
-              unit={PLAN_COPY.unit}
-              valueLabel={targetLabel}
-              decrementLabel={PLAN_COPY.fewer}
-              incrementLabel={PLAN_COPY.more}
-              labelledBy={targetLabelId}
+            <SegmentedSwitch
+              options={SCHEDULE_TYPE_OPTIONS}
+              value={scheduleType}
+              onChange={(type) => update({ scheduleType: type })}
+              labelledBy={scheduleLabelId}
+              locked={lockedType !== null}
+              lockedNote={lockedType !== null ? lockedNote(activityName, lockedType) : undefined}
+              announceNote={fromServerLock}
             />
           </div>
-        )}
 
-        <DateField
-          ref={endDateRef}
-          label={PLAN_COPY.endDate}
-          value={form.endDate}
-          displayValue={form.endDate ? formatShortDate(form.endDate) : ''}
-          emptyText={PLAN_COPY.noEndDate}
-          min={minEndDate ?? undefined}
-          onChange={(endDate) => update({ endDate })}
-          clearLabel={PLAN_COPY.clearEndDate}
-          hint={lastWeekHint}
-          error={endDateError}
+          {scheduleType === 'fixed_days' ? (
+            <div className="flex flex-col gap-2">
+              <p id={daysLabelId} className="type-label text-muted">
+                {PLAN_COPY.days}
+              </p>
+              <WeekdaySelector
+                ref={daysRef}
+                days={WEEKDAY_OPTIONS}
+                value={form.days}
+                onChange={(days) => update({ days })}
+                labelledBy={daysLabelId}
+                describedBy={daysError ? daysErrorId : undefined}
+                invalid={daysError !== undefined}
+              />
+              {daysError ? <FieldError id={daysErrorId}>{daysError}</FieldError> : null}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p id={targetLabelId} className="type-label text-muted">
+                {PLAN_COPY.timesPerWeek}
+              </p>
+              <Stepper
+                value={form.target}
+                onChange={(target) => update({ target })}
+                min={TARGET_MIN}
+                max={TARGET_MAX}
+                unit={PLAN_COPY.unit}
+                valueLabel={targetLabel}
+                decrementLabel={PLAN_COPY.fewer}
+                incrementLabel={PLAN_COPY.more}
+                labelledBy={targetLabelId}
+              />
+            </div>
+          )}
+
+          <DateField
+            ref={endDateRef}
+            label={PLAN_COPY.endDate}
+            value={form.endDate}
+            displayValue={form.endDate ? formatShortDate(form.endDate) : ''}
+            emptyText={PLAN_COPY.noEndDate}
+            min={minEndDate ?? undefined}
+            onChange={(endDate) => update({ endDate })}
+            clearLabel={PLAN_COPY.clearEndDate}
+            hint={lastWeekHint}
+            error={endDateError}
+          />
+        </div>
+
+        <RemindersField
+          entries={reminders}
+          onChange={(next) => {
+            setReminderEntries(next)
+            flow.reset()
+          }}
+          note={reminderNote({ kind: 'commitment', scheduleType, target: form.target })}
         />
 
         {preview.data ? (
@@ -443,10 +508,19 @@ function CommitmentFormView({ groupId, onDirtyChange, onSaved }: CommitmentFormV
       <div className="sticky bottom-0 flex flex-col gap-3 bg-card pt-[14px]">
         {failure ? (
           <InlineRetry onRetry={() => void flow.retry()} retryLabel={PLAN_COPY.retry}>
-            {failureText(failure)}
+            {failure === 'failed' && savedName !== null
+              ? remindersFailedText(savedName)
+              : failureText(failure)}
           </InlineRetry>
         ) : null}
-        <Button type="submit" variant="primary" fullWidth busy={busy} busyLabel={PLAN_COPY.saving}>
+        <Button
+          ref={saveRef}
+          type="submit"
+          variant="primary"
+          fullWidth
+          busy={busy}
+          busyLabel={PLAN_COPY.saving}
+        >
           {PLAN_COPY.save}
         </Button>
       </div>

@@ -1,8 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
-import { ArrowLeft, CaretRight, DeviceMobile, Moon, SignOut, Sun } from '@phosphor-icons/react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import {
+  Alarm,
+  ArrowLeft,
+  CaretRight,
+  DeviceMobile,
+  Moon,
+  SignOut,
+  Sun,
+} from '@phosphor-icons/react'
 import { AUTH_COPY } from '@/domain/auth-errors'
 import { OUTBOX_COPY, signOutWarning } from '@/domain/outbox'
+import { REMINDER_COPY } from '@/domain/reminders'
 import { THEME_COPY, type ThemePreference } from '@/domain/theme'
 import { TIME_ZONE_COPY } from '@/domain/time-zones'
 import { useAuthActions } from '@/data/auth-session'
@@ -16,7 +25,7 @@ import { Sheet } from '@/ui/sheet'
 import { SliderSwitch } from '@/ui/slider-switch'
 import { showToast } from '@/ui/toast'
 import { ProfilePhotoRow } from '@/features/me/profile-photo-row'
-import { cameFromMe } from '@/features/me/pushed-from-me'
+import { cameFromMe, pushedFromMeState } from '@/features/me/pushed-from-me'
 import { saveZone } from '@/features/me/save-zone'
 import { TimeZoneRow, TimeZoneSheet } from '@/features/me/time-zone-sheet'
 import { PushSettingsSection } from '@/features/notify/push-settings-section'
@@ -32,7 +41,8 @@ const APPEARANCE_OPTIONS = [
  * Story 1.3 brought Sign out; Appearance (Auto / Light / Dark, this device only) came with the Epic 1
  * polish; Story 2.7 the Time zone row and picker (changes start next week, saved optimistically);
  * Story 3.6 the Profile photo row at the top (the camera in avatar mode); Story 6.1 the Notifications
- * section (this device's push state and the ask). Toggles, reminders and delete account come later.
+ * section (this device's push state and the ask); Story 6.4 the "My reminders" row (a pushed list).
+ * Toggles and delete account come later.
  * Sign-out ends the session; the app then clears the query cache and the gate opens /signin. With
  * photos waiting in the outbox, Sign out first opens the "Sign out?" confirm Sheet ("1 photo is still
  * waiting to send. Signing out deletes it.", one coral Sign out); the outbox is cleared only after the
@@ -149,6 +159,19 @@ export function SettingsScreen() {
         </>
       ) : null}
       <PushSettingsSection />
+      <ul className="card flex flex-col p-0">
+        <li>
+          <Link
+            to={{ pathname: '/me/reminders', search: location.search }}
+            state={pushedFromMeState(location.state)}
+            className="flex min-h-row-min w-full items-center gap-3 rounded-wob px-3 text-ink type-body press-overlay"
+          >
+            <Icon icon={Alarm} size={24} />
+            <span className="flex-1">{REMINDER_COPY.myReminders}</span>
+            <Icon icon={CaretRight} size={20} />
+          </Link>
+        </li>
+      </ul>
       <ul className="card flex flex-col p-0">
         <li>
           <button

@@ -27,6 +27,7 @@ import { groupActivitiesKey } from '@/data/activities'
 import { boardGroupKey } from '@/data/board'
 import { groupGoalKey } from '@/data/goal'
 import { memberProfileGroupKey } from '@/data/member-profile'
+import { myRemindersKey } from '@/data/reminders'
 import { streaksKey } from '@/data/streaks'
 import { useBackendContext } from '@/data/backend-context-value'
 import { retryOnline } from '@/data/query-client'
@@ -162,8 +163,8 @@ function isStaleTaskError(error: unknown): boolean {
 /**
  * Invalidates what every habit or task write changes: Today's items, the member's plan, the board (a
  * task counts this week, so it moves the weekly points, Story 4.1), the group goal's average (4.7),
- * the member profiles (Me's plan, task count and pending seals, 4.6) and the streaks (ending a
- * habit, 4.2).
+ * the member profiles (Me's plan, task count and pending seals, 4.6), the streaks (ending a
+ * habit, 4.2) and the member's reminders (6.4).
  */
 function invalidatePlan(queryClient: QueryClient, groupId: string) {
   void queryClient.invalidateQueries({ queryKey: todayKey(groupId) })
@@ -172,6 +173,8 @@ function invalidatePlan(queryClient: QueryClient, groupId: string) {
   void queryClient.invalidateQueries({ queryKey: groupGoalKey(groupId) })
   void queryClient.invalidateQueries({ queryKey: memberProfileGroupKey(groupId) })
   void queryClient.invalidateQueries({ queryKey: streaksKey(groupId) })
+  // A deleted task or an ended habit leaves My reminders (Story 6.4).
+  void queryClient.invalidateQueries({ queryKey: myRemindersKey() })
 }
 
 /**

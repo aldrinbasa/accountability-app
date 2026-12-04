@@ -55,6 +55,8 @@ export const ERROR_COPY = {
   freeze_pending: 'There is already a freeze request on that session.',
   fake_ruling_miss: "The group said that check-in doesn't count, so this miss can't be frozen.",
   target_met: "That week's target is already met, so there's nothing to freeze.",
+  // Story 6.4 (reminders). `not_member` and `commitment_ended` keep their copy above.
+  rate_limited: "That's the most reminders one habit or task can have: 10.",
 } as const
 
 export type RpcErrorCode = keyof typeof ERROR_COPY

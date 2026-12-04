@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, CloudSlash, ListChecks, PencilSimple, Snowflake } from '@phosphor-icons/react'
+import {
+  Alarm,
+  ArrowLeft,
+  CloudSlash,
+  ListChecks,
+  PencilSimple,
+  Snowflake,
+} from '@phosphor-icons/react'
 import { CUSTOM_ACTIVITY_ICON, presetIcon } from '@/domain/activities'
 import {
   approvedPlanLine,
@@ -15,9 +22,11 @@ import {
 } from '@/domain/freeze'
 import { GROUP_COPY, isWaiting } from '@/domain/groups'
 import { editLabel, MY_PLAN_COPY, myPlanIn, myPlanMeta, type MyPlanItem } from '@/domain/my-plan'
+import { remindersFor, reminderTimesText, type MyReminder } from '@/domain/reminders'
 import { itemTitle } from '@/domain/today'
 import { useFreezeOptions, useMyFreezes } from '@/data/freeze'
-import { useCommitment, useMyPlan } from '@/data/plan'
+import { useCommitment, useMyPlan, useTask } from '@/data/plan'
+import { useMyReminders } from '@/data/reminders'
 import { useMemberTimeZone } from '@/data/profile'
 import { EmptyState } from '@/ui/empty-state'
 import { Icon } from '@/ui/icon'
@@ -41,7 +50,9 @@ import { PlanSheetHost } from '@/features/plan/plan-sheet-host'
  * `/me/plan`. A task id, or a commitment that is gone or ended, opens My plan with the toast
  * "That's already wrapped up." A commitment of another of the member's groups switches `?g=` to
  * that group first; one of a group they are not in reads as wrapped up. System back closes an open
- * sheet first, then pops My plan.
+ * sheet first, then pops My plan. Story 6.4: `?kind=task` opens a task's edit sheet the same way,
+ * and `?focus=reminders` starts the sheet on its Reminders field (from My reminders); rows show
+ * their reminder times.
  */
 export function MyPlanScreen() {
   const { commitmentId } = useParams()
@@ -49,6 +60,11 @@ export function MyPlanScreen() {
   const navigate = useNavigate()
   const { group, groups, query } = useFocusedGroup()
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const linkParams = new URLSearchParams(location.search)
+  const linkKind = linkParams.get('kind') === 'task' ? 'task' : 'commitment'
+  const linkFocus = linkParams.get('focus') === 'reminders' ? 'reminders' : undefined
+  // The list's search: the deep link's own parameters dropped.
+  const listSearch = withoutLinkParams(location.search)
 
   function back() {
     if (cameFromMe(location.state)) void navigate(-1)
@@ -57,9 +73,9 @@ export function MyPlanScreen() {
 
   /** The deep link's sheet closed: show the plain list at `/me/plan`. */
   function toList() {
-    const { search, state } = location
+    const { state } = location
     runAfterSheetClose(
-      () => void navigate({ pathname: '/me/plan', search }, { replace: true, state }),
+      () => void navigate({ pathname: '/me/plan', search: listSearch }, { replace: true, state }),
     )
   }
 
@@ -75,7 +91,7 @@ export function MyPlanScreen() {
   function wrappedUp() {
     showToast(MY_PLAN_COPY.wrappedUp)
     void navigate(
-      { pathname: '/me/plan', search: location.search },
+      { pathname: '/me/plan', search: listSearch },
       { replace: true, state: location.state },
     )
   }
@@ -101,9 +117,20 @@ export function MyPlanScreen() {
             {heading}
             <MyPlanSections groupId={group.id} solo={isWaiting(group)} />
           </div>
-          {commitmentId ? (
+          {commitmentId && linkKind === 'task' ? (
+            <DeepLinkEditTask
+              commitmentId={commitmentId}
+              focus={linkFocus}
+              groupId={group.id}
+              groupIds={(groups ?? []).map((g) => g.id)}
+              onOtherGroup={toGroup}
+              onUnavailable={wrappedUp}
+              opener={() => headingRef.current}
+            />
+          ) : commitmentId ? (
             <DeepLinkEdit
               commitmentId={commitmentId}
+              focus={linkFocus}
               groupId={group.id}
               groupIds={(groups ?? []).map((g) => g.id)}
               onOtherGroup={toGroup}
@@ -131,6 +158,25 @@ export function MyPlanScreen() {
   )
 }
 
+/** `search` without the deep link's own `kind` and `focus` parameters. */
+function withoutLinkParams(search: string): string {
+  const params = new URLSearchParams(search)
+  params.delete('kind')
+  params.delete('focus')
+  const rest = params.toString()
+  return rest ? `?${rest}` : ''
+}
+
+interface DeepLinkProps {
+  commitmentId: string
+  focus: 'reminders' | undefined
+  groupId: string
+  groupIds: readonly string[]
+  onOtherGroup: (groupId: string) => void
+  onUnavailable: () => void
+  opener: () => HTMLElement | null
+}
+
 /**
  * Opens the deep link's commitment in the Plan sheet once its `get_commitment` read is in and it
  * belongs to the shown group. A commitment of another current group moves `?g=` there first (this
@@ -138,25 +184,27 @@ export function MyPlanScreen() {
  * unavailable. A failed read opens the sheet anyway, which shows the failure (or, for not_found,
  * closes with the wrapped-up toast).
  */
-function DeepLinkEdit({
-  commitmentId,
-  groupId,
-  groupIds,
-  onOtherGroup,
-  onUnavailable,
-  opener,
-}: {
-  commitmentId: string
-  groupId: string
-  groupIds: readonly string[]
-  onOtherGroup: (groupId: string) => void
-  onUnavailable: () => void
-  opener: () => HTMLElement | null
-}) {
+function DeepLinkEdit(props: DeepLinkProps) {
+  const commitment = useCommitment(props.groupId, props.commitmentId)
+  useDeepLinkOpen(props, 'commitment', commitment.data?.groupId, commitment.isError)
+  return null
+}
+
+/** The same for a task (`?kind=task`), from its `get_task` read. */
+function DeepLinkEditTask(props: DeepLinkProps) {
+  const task = useTask(props.groupId, props.commitmentId)
+  useDeepLinkOpen(props, 'task', task.data?.groupId, task.isError)
+  return null
+}
+
+function useDeepLinkOpen(
+  { commitmentId, focus, groupId, groupIds, onOtherGroup, onUnavailable, opener }: DeepLinkProps,
+  kind: 'commitment' | 'task',
+  ownGroup: string | undefined,
+  isError: boolean,
+) {
   const { openPlanSheet } = usePlanSheet()
-  const commitment = useCommitment(groupId, commitmentId)
-  const ownGroup = commitment.data?.groupId
-  const ready = ownGroup !== undefined || commitment.isError
+  const ready = ownGroup !== undefined || isError
   const handled = useRef<string | null>(null)
   const latest = useRef({ groupIds, onOtherGroup, onUnavailable, opener })
   useEffect(() => {
@@ -173,9 +221,11 @@ function DeepLinkEdit({
       else current.onUnavailable()
       return
     }
-    openPlanSheet({ mode: 'edit', commitmentId, kind: 'commitment' }, current.opener())
-  }, [ready, ownGroup, groupId, commitmentId, openPlanSheet])
-  return null
+    openPlanSheet(
+      focus ? { mode: 'edit', commitmentId, kind, focus } : { mode: 'edit', commitmentId, kind },
+      current.opener(),
+    )
+  }, [ready, ownGroup, groupId, commitmentId, kind, focus, openPlanSheet])
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -200,6 +250,7 @@ function PlanRow({
   item,
   pending,
   approved = [],
+  reminderTimes = [],
   zone,
   now,
   onRequestFreeze,
@@ -207,6 +258,8 @@ function PlanRow({
   item: MyPlanItem
   pending: FreezeRequest | null
   approved?: readonly FreezeRequest[]
+  /** Story 6.4: the row's reminder times, shown in `meta` after an alarm icon. */
+  reminderTimes?: readonly string[]
   zone: string
   now: Date
   onRequestFreeze?: (button: HTMLButtonElement) => void
@@ -229,6 +282,19 @@ function PlanRow({
       <div className="min-w-0 flex-1">
         <h3 className="break-words type-title-sm">{title}</h3>
         <p className="break-words type-meta text-muted">{myPlanMeta(item)}</p>
+        {reminderTimes.length > 0 ? (
+          <p className="break-words type-meta text-muted" data-reminder-times="">
+            <Alarm
+              size={16}
+              weight="bold"
+              aria-hidden="true"
+              focusable="false"
+              className="mr-1 inline-block align-[-2px]"
+            />
+            <span className="sr-only">Reminders </span>
+            {reminderTimesText(reminderTimes)}
+          </p>
+        ) : null}
         {approved.map((request) => (
           <p key={request.id} className="break-words type-meta text-muted" data-freeze-approved="">
             <Snowflake
@@ -280,6 +346,7 @@ function Rows({
   items,
   options = [],
   requests = [],
+  reminders = [],
   zone,
   now,
   onRequestFreeze,
@@ -287,6 +354,7 @@ function Rows({
   items: readonly MyPlanItem[]
   options?: readonly FreezeOption[]
   requests?: readonly FreezeRequest[]
+  reminders?: readonly MyReminder[]
   zone: string
   now: Date
   onRequestFreeze?: (item: MyPlanItem, options: FreezeOption[], button: HTMLButtonElement) => void
@@ -303,6 +371,7 @@ function Rows({
             zone={zone}
             pending={planRowPending(item.commitmentId, requests)}
             approved={planRowApproved(item.commitmentId, requests)}
+            reminderTimes={remindersFor(reminders, item.commitmentId)}
             onRequestFreeze={
               onRequestFreeze && own.length > 0
                 ? (button) => onRequestFreeze(item, own, button)
@@ -343,6 +412,7 @@ function MyPlanSections({ groupId, solo }: { groupId: string; solo: boolean }) {
   const items = query.data
   const freezeOptions = useFreezeOptions(groupId).data
   const freezeRequests = useMyFreezes(groupId).data
+  const reminders = useMyReminders().data
   const now = useMinuteClock()
   const zone = useMemberTimeZone()
   const [freeze, setFreeze] = useState<{
@@ -376,6 +446,7 @@ function MyPlanSections({ groupId, solo }: { groupId: string; solo: boolean }) {
             items={current}
             options={freezeOptions}
             requests={freezeRequests}
+            reminders={reminders}
             zone={zone}
             now={now}
             onRequestFreeze={(item, options, opener) => {

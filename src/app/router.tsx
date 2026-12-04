@@ -14,6 +14,7 @@ import { CodeScreen } from '@/features/auth/code-screen'
 import { SignInScreen } from '@/features/auth/sign-in-screen'
 import { JoinScreen } from '@/features/group/join-screen'
 import { GroupSettingsScreen } from '@/features/me/group-settings-screen'
+import { MyRemindersScreen } from '@/features/me/my-reminders-screen'
 import { SetupScreen } from '@/features/me/setup-screen'
 import { InstallScreen } from '@/features/install/install-screen'
 import { MyPlanScreen } from '@/features/plan/my-plan-screen'
@@ -62,6 +63,8 @@ export const routes: RouteObject[] = [
           { path: 'winner/:weekStart', element: <WinnerScreen /> },
           { path: 'me', element: <MeScreen /> },
           { path: 'me/settings', element: <SettingsScreen /> },
+          // Me > Settings > My reminders (Story 6.4).
+          { path: 'me/reminders', element: <MyRemindersScreen /> },
           { path: 'me/plan', element: <MyPlanScreen /> },
           { path: 'me/plan/:commitmentId', element: <MyPlanScreen /> },
           { path: 'me/groups/:groupId', element: <GroupSettingsScreen /> },

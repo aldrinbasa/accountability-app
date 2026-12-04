@@ -1,4 +1,14 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderPlain,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { GroupActivity } from '@/domain/activities'
 import { BackendError } from '@/domain/error-codes'
@@ -15,6 +25,11 @@ import {
 import { AddPlanButton } from '@/features/plan/add-plan-button'
 import { usePlanSheet } from '@/features/plan/plan-sheet-context'
 import { PlanSheetHost } from '@/features/plan/plan-sheet-host'
+
+/** The Reminders field's push ask navigates (install guide), so the sheet needs a router. */
+function render(ui: ReactElement) {
+  return renderPlain(ui, { wrapper: MemoryRouter })
+}
 
 const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }))
 vi.mock('@/ui/toast', () => toast)

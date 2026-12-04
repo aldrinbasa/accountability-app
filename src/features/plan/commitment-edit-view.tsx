@@ -25,7 +25,16 @@ import {
   targetLabel,
   WEEKDAYS,
 } from '@/domain/plan'
+import {
+  reminderNote,
+  remindersFailedText,
+  remindersFor,
+  reminderTimes,
+  sameReminderTimes,
+  type ReminderEntry,
+} from '@/domain/reminders'
 import { useCommitment, usePlanPreview, useUpdateCommitment } from '@/data/plan'
+import { useMyReminders, useSetReminders } from '@/data/reminders'
 import { canRetry, useSaveFlow, type SaveFailure } from '@/data/save-flow'
 import { Button } from '@/ui/button'
 import { DateField } from '@/ui/date-field'
@@ -38,6 +47,8 @@ import { Stepper } from '@/ui/stepper'
 import { showToast } from '@/ui/toast'
 import { WeekdaySelector, type WeekdayOption } from '@/ui/weekday-selector'
 import type { EndTarget } from '@/features/plan/end-commitment-sheet'
+import { reminderEntries } from '@/features/plan/reminder-entries'
+import { RemindersField, RemindersLoadFailed } from '@/features/plan/reminders-field'
 
 const WEEKDAY_OPTIONS: readonly WeekdayOption[] = WEEKDAYS.map((day) => ({
   value: day.iso,
@@ -62,6 +73,8 @@ function failureText(failure: SaveFailure<EditFailure>): string {
 export interface CommitmentEditViewProps {
   groupId: string
   commitmentId: string
+  /** Start on the Reminders field (opened from My reminders). */
+  focusReminders?: boolean
   onDirtyChange: (dirty: boolean) => void
   onSaved: () => void
   /** "End habit": the host swaps this sheet for the End confirm. */
@@ -77,18 +90,28 @@ export interface CommitmentEditViewProps {
  * date editable, and the start note "Changes start Mon 23 Nov." with the server's date. Save calls
  * `update_commitment` and shows "Gym changes to 4 times per week from Mon 23 Nov."; the destructive
  * "End habit" link at the bottom opens the End confirm. A commitment the server says can't be
- * edited calls `onUnavailable` and shows "That's already wrapped up."
+ * edited calls `onUnavailable` and shows "That's already wrapped up." Story 6.4: the Reminders
+ * field (from `get_my_reminders`); Save calls `update_commitment` when the schedule changed, then
+ * `set_reminders` when the times changed. The form keeps the read it opened with, so a failed
+ * reminders save after a saved schedule keeps every input for Retry (the change toast shows as soon
+ * as the schedule saved). A failed reminders read leaves the rest of the sheet usable.
  */
 export function CommitmentEditView({
   groupId,
   commitmentId,
+  focusReminders = false,
   onDirtyChange,
   onSaved,
   onEnd,
   onUnavailable,
 }: CommitmentEditViewProps) {
   const commitment = useCommitment(groupId, commitmentId)
-  const details = commitment.data
+  const reminders = useMyReminders()
+  // The read the form opened with: a save drops the query (useUpdateCommitment), and the form must
+  // not reset while a failed reminders save waits for Retry.
+  const held = useRef<CommitmentDetails | undefined>(undefined)
+  if (held.current === undefined && commitment.data !== undefined) held.current = commitment.data
+  const details = commitment.data ?? held.current
   const unavailable =
     (details !== undefined && !details.canEdit) ||
     (details === undefined &&
@@ -108,11 +131,14 @@ export function CommitmentEditView({
     return <InlineRetry>{MY_PLAN_COPY.wrappedUp}</InlineRetry>
   }
 
-  if (details) {
+  if (details && (reminders.data || reminders.isError)) {
     return (
       <CommitmentEditForm
         groupId={groupId}
-        details={details}
+        details={held.current ?? details}
+        savedTimes={reminders.data ? remindersFor(reminders.data, details.commitmentId) : null}
+        onRetryReminders={() => void reminders.refetch()}
+        focusReminders={focusReminders}
         onDirtyChange={onDirtyChange}
         onSaved={onSaved}
         onEnd={onEnd}
@@ -120,7 +146,7 @@ export function CommitmentEditView({
     )
   }
 
-  if (commitment.isError) {
+  if (commitment.isError && !details) {
     return (
       <InlineRetry onRetry={() => void commitment.refetch()} retryLabel={PLAN_COPY.retry}>
         {MY_PLAN_COPY.loadFailed}
@@ -143,20 +169,56 @@ type ErrorKey = 'days' | 'endDate'
 interface CommitmentEditFormProps {
   groupId: string
   details: CommitmentDetails
+  /** The habit's saved reminder times (null: the member's reminders failed to load). */
+  savedTimes: readonly string[] | null
+  onRetryReminders: () => void
+  focusReminders: boolean
   onDirtyChange: (dirty: boolean) => void
   onSaved: () => void
   onEnd: (commitment: EndTarget) => void
 }
 
+/** What one Save sends: the schedule change (null: unchanged) and the times (null: unchanged). */
+interface EditSave {
+  plan: UpdateCommitmentInput | null
+  times: string[] | null
+}
+
 function CommitmentEditForm({
   groupId,
   details,
+  savedTimes: openedTimes,
+  onRetryReminders,
+  focusReminders,
   onDirtyChange,
   onSaved,
   onEnd,
 }: CommitmentEditFormProps) {
   const update = useUpdateCommitment(groupId)
+  const setReminders = useSetReminders()
   const fixed = details.scheduleType === 'fixed_days'
+  const [savedTimes, setSavedTimes] = useState<string[] | null>(() =>
+    openedTimes ? [...openedTimes] : null,
+  )
+  const [reminders, setReminderEntries] = useState<ReminderEntry[]>(() =>
+    reminderEntries(savedTimes ?? []),
+  )
+  // The reminders failed to load when the sheet opened and have loaded since: start from them.
+  if (savedTimes === null && openedTimes !== null) {
+    setSavedTimes([...openedTimes])
+    setReminderEntries(reminderEntries(openedTimes))
+  }
+  // The schedule change this sheet already saved (its input as JSON): Retry after a failed
+  // reminders save sends only the reminders, and the form is compared with what was saved.
+  const planDone = useRef<string | null>(null)
+  // The last failure came from the reminders step (the schedule part, if any, had saved).
+  const [remindersOnly, setRemindersOnly] = useState(false)
+  const remindersDirty =
+    savedTimes !== null &&
+    !sameReminderTimes(
+      reminders.map((entry) => entry.value),
+      savedTimes,
+    )
 
   const [form, setForm] = useState<CommitmentEditForm>(() =>
     commitmentEditForm(details, DEFAULT_TARGET),
@@ -164,17 +226,41 @@ function CommitmentEditForm({
   const [shown, setShown] = useState<ReadonlySet<ErrorKey>>(new Set())
   // The server refused the end date; cleared by the next end date change.
   const [serverEndDateError, setServerEndDateError] = useState(false)
-  const flow = useSaveFlow<UpdateCommitmentInput, UpdateCommitmentResult, EditFailure>({
-    run: (input) => update.mutateAsync(input),
-    onSaved: (result, input, live) => {
-      // Saved even if the sheet was discarded meanwhile, so the toast always shows.
-      showToast(updatedToast(details.activityName, input, result.changesFrom))
+  const flow = useSaveFlow<EditSave, UpdateCommitmentResult | null, EditFailure>({
+    run: async ({ plan, times }) => {
+      let result: UpdateCommitmentResult | null = null
+      // Retry resends the same input: a schedule change that already saved is not sent again.
+      if (plan !== null && planDone.current !== JSON.stringify(plan)) {
+        result = await update.mutateAsync(plan)
+        planDone.current = JSON.stringify(plan)
+        // Saved even if the reminders fail or the sheet was discarded meanwhile: toast at once
+        // (new times alone close the sheet quietly, like a rename).
+        showToast(updatedToast(details.activityName, plan, result.changesFrom))
+      }
+      if (times !== null) {
+        await setReminders.mutateAsync({ commitmentId: details.commitmentId, times })
+      }
+      return result
+    },
+    onSaved: (_result, _input, live) => {
       // Stays busy while the sheet closes.
       if (live) onSaved()
     },
-    onError: (code) => {
-      if (code === 'commitment_ended' || code === 'not_found') return 'ended'
-      if (code !== 'invalid_end_date') return 'failed'
+    onError: (code, { plan }) => {
+      setRemindersOnly(
+        planDone.current !== null && (plan === null || planDone.current === JSON.stringify(plan)),
+      )
+      // not_member: set_reminders after the member left the group (or the habit is gone).
+      if (code === 'commitment_ended' || code === 'not_found' || code === 'not_member') {
+        return 'ended'
+      }
+      // invalid_end_date can only come from a schedule change that did not save yet.
+      if (
+        code !== 'invalid_end_date' ||
+        (plan !== null && planDone.current === JSON.stringify(plan))
+      ) {
+        return 'failed'
+      }
       setServerEndDateError(true)
       setShown((prev) => new Set([...prev, 'endDate']))
       focusError('endDate')
@@ -205,8 +291,8 @@ function CommitmentEditForm({
   }
 
   useEffect(() => {
-    onDirtyChange(isCommitmentEditDirty(form, details))
-  }, [form, details, onDirtyChange])
+    onDirtyChange(isCommitmentEditDirty(form, details) || remindersDirty)
+  }, [form, details, remindersDirty, onDirtyChange])
 
   useEffect(() => {
     if (focusTick === 0 || focusKey === null) return
@@ -247,12 +333,22 @@ function CommitmentEditForm({
       if (first) focusError(first)
       return
     }
-    // Nothing changed: nothing to save.
-    if (!isCommitmentEditDirty(form, details)) {
+    const planInput = toUpdateCommitmentInput(details, form)
+    // After a saved schedule change, compare with what was saved (a field set back to how it was
+    // when the sheet opened is a new change); before, with the read the sheet opened with.
+    const planDirty =
+      planDone.current !== null
+        ? JSON.stringify(planInput) !== planDone.current
+        : isCommitmentEditDirty(form, details)
+    // Nothing (left) to save.
+    if (!planDirty && !remindersDirty) {
       onSaved()
       return
     }
-    void flow.send(toUpdateCommitmentInput(details, form))
+    void flow.send({
+      plan: planDirty ? planInput : null,
+      times: remindersDirty ? reminderTimes(reminders.map((entry) => entry.value)) : null,
+    })
   }
 
   const daysError = shown.has('days') ? validation.days : undefined
@@ -342,6 +438,24 @@ function CommitmentEditForm({
         <p className="type-meta text-muted" data-start-note="">
           {changesNote(details.changesFrom)}
         </p>
+
+        {savedTimes === null ? (
+          <RemindersLoadFailed onRetry={onRetryReminders} />
+        ) : (
+          <RemindersField
+            entries={reminders}
+            onChange={(next) => {
+              setReminderEntries(next)
+              flow.reset()
+            }}
+            note={reminderNote({
+              kind: 'commitment',
+              scheduleType: details.scheduleType,
+              target: form.target,
+            })}
+            autoFocus={focusReminders}
+          />
+        )}
       </div>
 
       <div className="sticky bottom-0 flex flex-col gap-3 bg-card pt-[14px]">
@@ -350,7 +464,9 @@ function CommitmentEditForm({
             onRetry={canRetry(failure) ? () => void flow.retry() : undefined}
             retryLabel={PLAN_COPY.retry}
           >
-            {failureText(failure)}
+            {failure === 'failed' && remindersOnly
+              ? remindersFailedText(details.activityName)
+              : failureText(failure)}
           </InlineRetry>
         ) : null}
         <Button type="submit" variant="primary" fullWidth busy={busy} busyLabel={PLAN_COPY.saving}>

@@ -29,6 +29,7 @@ import type { EndedMembership, GroupMember, Invite, InvitePreview, MyGroup } fro
 import type { CommitmentDetails, MyPlanItem, UpdateCommitmentInput } from '@/domain/my-plan'
 import type { AddCommitmentInput, AddTaskInput, PlanPreview, TaskDetails } from '@/domain/plan'
 import type { AppNotification } from '@/domain/notifications'
+import type { MyReminder } from '@/domain/reminders'
 import type { Profile } from '@/domain/profile'
 import type { TimeZoneState } from '@/domain/time-zones'
 import type { TodayItem, TodaySummary } from '@/domain/today'
@@ -414,6 +415,8 @@ export function createFakeBackend(
     freezeSessions?: Record<string, string>
     /** The signed-in user's notifications (Story 6.2), any order; default none. */
     notifications?: AppNotification[]
+    /** The member's reminders (Story 6.4) in server order; default none. `setReminders` edits them. */
+    reminders?: MyReminder[]
   } = {},
 ): FakeBackend {
   const listeners = new Set<(user: AuthUser | null) => void>()
@@ -422,6 +425,8 @@ export function createFakeBackend(
   let groups: MyGroup[] = options.groups ?? [TEST_GROUP]
   let ended: EndedMembership[] = options.ended ?? []
   let notifications: AppNotification[] = [...(options.notifications ?? [])]
+  let reminders: MyReminder[] = [...(options.reminders ?? [])]
+  let remindersMade = 0
   const members: Record<string, GroupMember[]> = options.members ?? {
     [TEST_GROUP.id]: TEST_MEMBERS,
   }
@@ -725,6 +730,35 @@ export function createFakeBackend(
     getTodaySummary: vi.fn(async (groupId: string) => {
       if (!groups.some((group) => group.id === groupId)) throw new BackendError('not_member')
       return today[groupId]?.summary ?? TEST_TODAY_SUMMARY
+    }),
+    listMyReminders: vi.fn(async () => [...reminders]),
+    // Replaces one habit's times (sorted, unique); above 10 raises rate_limited. A habit with no
+    // reminders yet takes its group and title from the fake's commitments and tasks.
+    setReminders: vi.fn(async (commitmentId: string, times: readonly string[]) => {
+      const unique = [...new Set(times)].sort()
+      if (unique.length > 10) throw new BackendError('rate_limited')
+      const existing = reminders.find((r) => r.commitmentId === commitmentId)
+      const task = tasks.get(commitmentId)
+      const commitment = commitments.get(commitmentId)
+      const groupId = existing?.groupId ?? task?.groupId ?? commitment?.groupId ?? TEST_GROUP.id
+      const base = {
+        groupId,
+        groupName: existing?.groupName ?? groups.find((g) => g.id === groupId)?.name ?? '',
+        commitmentId,
+        kind: existing?.kind ?? (task ? ('task' as const) : ('commitment' as const)),
+        presetKey: existing?.presetKey ?? task?.presetKey ?? commitment?.presetKey ?? null,
+        title: existing?.title ?? task?.name ?? commitment?.activityName ?? 'Habit',
+      }
+      const kept = reminders.filter((r) => r.commitmentId !== commitmentId)
+      const added = unique.map((localTime) => {
+        const old = reminders.find(
+          (r) => r.commitmentId === commitmentId && r.localTime === localTime,
+        )
+        if (old) return old
+        remindersMade += 1
+        return { ...base, reminderId: `reminder-${remindersMade}`, localTime }
+      })
+      reminders = [...kept, ...added]
     }),
     getMyPlan: vi.fn(async (groupId: string) => {
       if (!groups.some((group) => group.id === groupId)) throw new BackendError('not_member')

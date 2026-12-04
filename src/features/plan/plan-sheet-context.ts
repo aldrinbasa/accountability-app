@@ -5,7 +5,14 @@ import { createContext, useContext } from 'react'
  * carries the item's kind (Today and My plan rows know it), so the sheet loads the right read.
  */
 export type PlanSheetRequest =
-  { mode: 'add' } | { mode: 'edit'; commitmentId: string; kind: 'commitment' | 'task' }
+  | { mode: 'add' }
+  | {
+      mode: 'edit'
+      commitmentId: string
+      kind: 'commitment' | 'task'
+      /** Start on the Reminders field (opened from Me > Settings > My reminders, Story 6.4). */
+      focus?: 'reminders'
+    }
 
 /**
  * Opens the Plan sheet. Focus returns to `opener` when the sheet closes; by default that is whatever
