@@ -56,7 +56,7 @@ test('push permission: ask in context, decline, Hint on Today, blocked steps', a
 
   await openSettings(page)
   await page.getByRole('button', { name: 'Push on this device, Off' }).click()
-  const ask = page.getByRole('region', { name: 'NOTIFICATIONS' })
+  const ask = page.getByRole('region', { name: 'NOTIFICATIONS', exact: true })
   await expect(ask).toBeVisible()
   await expect(ask.getByText(ASK_BODY)).toBeVisible()
   await ask.getByRole('button', { name: 'Not now' }).click()

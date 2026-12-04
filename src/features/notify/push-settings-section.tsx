@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { BellRinging, CaretRight } from '@phosphor-icons/react'
 import { PUSH_COPY, type PushState } from '@/domain/push'
 import { Icon } from '@/ui/icon'
@@ -15,7 +15,6 @@ const ACTIONABLE: readonly PushState[] = ['default', 'denied', 'needs_install']
  * install banner copy. Story 6.8 adds the per-type toggles to this section.
  */
 export function PushSettingsSection() {
-  const headingId = useId()
   const { state, requestPushPermission, prompt } = usePushPermission()
   const [blockedOpen, setBlockedOpen] = useState(false)
   const status = PUSH_COPY.status[state]
@@ -33,10 +32,8 @@ export function PushSettingsSection() {
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-[10px]">
-      <h2 id={headingId} className="type-label text-muted">
-        {PUSH_COPY.sectionHeading}
-      </h2>
+    <section className="flex flex-col gap-[10px]">
+      <h2 className="type-label text-muted">{PUSH_COPY.sectionHeading}</h2>
       <ul className="card flex flex-col p-0">
         <li>
           {ACTIONABLE.includes(state) ? (
