@@ -76,7 +76,7 @@ runs:
           printf 'VAPID_SUBJECT=%s\n' "$VAPID_SUBJECT"
         } > "$env_file"
         status=0
-        supabase secrets set --env-file "$env_file" || status=$?
+        supabase secrets set --env-file "$env_file" --yes || status=$?
         rm -f "$env_file"
         exit $status
     - name: Deploy Edge Functions (if any)
