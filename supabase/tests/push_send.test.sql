@@ -74,7 +74,7 @@ select lives_ok($$ select private.set_push_send_url('https://abc.supabase.co/fun
   'set_push_send_url stores a function URL');
 select private.set_push_send_url('https://xyz.supabase.co/functions/v1/push-send');
 select results_eq(
-  $$ select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'push_send_url' $$,
+  $$ select s.decrypted_secret collate "default" from vault.decrypted_secrets s where s.name = 'push_send_url' $$,
   $$ values ('https://xyz.supabase.co/functions/v1/push-send'::text) $$,
   'a second call replaces it (one push_send_url secret)'
 );
@@ -324,7 +324,7 @@ select ok(private.ping_push_send() is not null, 'a fresh pending row pings');
 select results_eq(
   $$ select headers ->> 'x-proofy-secret' from net.http_request_queue
      where url = 'https://xyz.supabase.co/functions/v1/push-send' order by id desc limit 1 $$,
-  $$ select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'push_send_secret' $$,
+  $$ select s.decrypted_secret collate "default" from vault.decrypted_secrets s where s.name = 'push_send_secret' $$,
   'one POST to the stored URL, with the Vault secret in x-proofy-secret'
 );
 select is(
