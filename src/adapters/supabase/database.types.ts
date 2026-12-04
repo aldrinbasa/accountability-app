@@ -493,6 +493,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"notification_prefs": {
+                  Row: {
+                    "created_at": string,"enabled": boolean,"type": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"enabled": boolean,"type": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"enabled"?: boolean,"type"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"notifications": {
                   Row: {
                     "created_at": string,"dedupe_key": string | null,"group_id": string,"id": string,"params": NonNullable<Json>,"push_attempts": number,"push_claimed_at": string | null,"push_status": string | null,"push_wanted": boolean,"pushed_at": string | null,"read_at": string | null,"reminder_id": string | null,"session_id": string | null,"target_id": string | null,"target_kind": string | null,"type": string,"updated_at": string,"user_id": string,"week_start": string | null
@@ -1038,6 +1052,9 @@ isOneToOne: false
       } },
 "set_group_goal":
 { Args: { "p_group_id": string,"p_period": string,"p_target_pct": number }; Returns: undefined
+                           },
+"set_notification_pref":
+{ Args: { "p_enabled": boolean,"p_type": string }; Returns: boolean
                            },
 "set_reminders":
 { Args: { "p_commitment_id": string,"p_times": (string)[] }; Returns: undefined
