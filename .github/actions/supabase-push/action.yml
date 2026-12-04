@@ -3,8 +3,9 @@ description: >-
   Apply auth config, pending migrations and Edge Functions to one hosted Supabase project. Reads
   SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD and SUPABASE_PROJECT_REF, plus the auth secrets
   AUTH_SITE_URL, AUTH_SMTP_SENDER, AUTH_SMTP_PASS, AUTH_GOOGLE_CLIENT_ID and AUTH_GOOGLE_SECRET, from
-  the job env (set them from the job's GitHub environment secrets). Idempotent: with nothing pending
-  it changes nothing.
+  the job env (set them from the job's GitHub environment secrets). Optional: VAPID_PUBLIC_KEY,
+  VAPID_PRIVATE_KEY and VAPID_SUBJECT (push-send's function secrets, Story 6.3; skipped with a notice
+  when absent). Idempotent: with nothing pending it changes nothing.
 
 runs:
   using: composite
@@ -48,6 +49,36 @@ runs:
     - name: Push migrations
       shell: bash
       run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
+    # Story 6.3: push-send's Web Push keys. Set only when all three GitHub secrets exist; never
+    # fails the deploy when they are absent (push-send then answers 503 and logs why, and every
+    # notification still reaches the in-app list). The values go through a 0600 temp file, never argv.
+    # Before the deploy, so the deployed function starts with the current keys.
+    - name: Set push-send function secrets (if present)
+      shell: bash
+      run: |
+        missing=""
+        for name in VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT; do
+          if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
+        done
+        if [ "$missing" = " VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT" ]; then
+          echo "::notice::No VAPID secrets in this environment; push-send stays off (notifications still reach the in-app list)."
+          exit 0
+        fi
+        if [ -n "$missing" ]; then
+          echo "::warning::Push-send secrets incomplete, missing:$missing. Nothing set; push-send stays off."
+          exit 0
+        fi
+        umask 077
+        env_file="$RUNNER_TEMP/push-send.env"
+        {
+          printf 'VAPID_PUBLIC_KEY=%s\n' "$VAPID_PUBLIC_KEY"
+          printf 'VAPID_PRIVATE_KEY=%s\n' "$VAPID_PRIVATE_KEY"
+          printf 'VAPID_SUBJECT=%s\n' "$VAPID_SUBJECT"
+        } > "$env_file"
+        status=0
+        supabase secrets set --env-file "$env_file" || status=$?
+        rm -f "$env_file"
+        exit $status
     - name: Deploy Edge Functions (if any)
       shell: bash
       run: |
@@ -55,4 +86,19 @@ runs:
           supabase functions deploy --use-api
         else
           echo "No Edge Functions yet."
+        fi
+    # The tick pings push-send at this project's function URL, which SQL cannot know: write it to
+    # Vault (push_send_url) through the Management API. A failure only warns (the ping then does
+    # nothing; notifications still reach the in-app list).
+    - name: Point the tick at push-send
+      shell: bash
+      run: |
+        url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/push-send"
+        body="$(jq -n --arg q "select private.set_push_send_url('${url}')" '{query: $q}')"
+        if curl -sS --fail-with-body -o "$RUNNER_TEMP/push-url.out" -X POST \
+          -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+          -d "$body" "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF}/database/query"; then
+          echo "Vault push_send_url points at this project's push-send."
+        else
+          echo "::warning::Could not write Vault push_send_url ($(head -c 300 "$RUNNER_TEMP/push-url.out" 2>/dev/null)). The tick will not ping push-send until it is set."
         fi

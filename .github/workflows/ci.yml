@@ -48,6 +48,16 @@ jobs:
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
+      # Story 6.3: the push-send Edge Function's Deno tests (no keys, no network: throwaway keys
+      # and a stubbed fetch). Deno pinned, never `latest`.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.5.6
+      - name: Edge Function type check and tests (Deno)
+        working-directory: supabase/functions/push-send
+        run: |
+          deno check index.ts
+          deno test
       - name: Service worker was produced
         run: test -f dist/sw.js
       - name: Service worker precaches the WASM WebP encoders
@@ -205,6 +215,10 @@ jobs:
       AUTH_SMTP_PASS: ${{ secrets.AUTH_SMTP_PASS }}
       AUTH_GOOGLE_CLIENT_ID: ${{ secrets.AUTH_GOOGLE_CLIENT_ID }}
       AUTH_GOOGLE_SECRET: ${{ secrets.AUTH_GOOGLE_SECRET }}
+      # push-send's Web Push keys (Story 6.3), set as function secrets when all three exist.
+      VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
     steps:
       - uses: actions/checkout@v4
       - name: Auth config + migrations + Edge Functions to proofy-dev
@@ -260,6 +274,10 @@ jobs:
       AUTH_SMTP_PASS: ${{ secrets.AUTH_SMTP_PASS }}
       AUTH_GOOGLE_CLIENT_ID: ${{ secrets.AUTH_GOOGLE_CLIENT_ID }}
       AUTH_GOOGLE_SECRET: ${{ secrets.AUTH_GOOGLE_SECRET }}
+      # push-send's Web Push keys (Story 6.3), set as function secrets when all three exist.
+      VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
     steps:
       - uses: actions/checkout@v4
       - name: Auth config + migrations + Edge Functions to proofy-prod

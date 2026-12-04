@@ -1,5 +1,5 @@
 // Local pgTAP runner (no Docker): applies every supabase/migrations file to a fresh in-process
-// PGlite database on top of prelude.sql (stand-ins for the Supabase auth, storage and cron
+// PGlite database on top of prelude.sql (stand-ins for the Supabase auth, storage, cron, Vault and pg_net
 // schemas), installs the vendored test helpers, then runs the pgTAP files and prints per-file pass
 // counts. Exits 1 on any failed assertion, plan mismatch or SQL error. CI keeps `supabase test db`.
 //
@@ -52,7 +52,7 @@ async function run(label, sql) {
 }
 
 // 1. Supabase stand-ins, then every migration in order (pg_cron is not available in PGlite; the
-// prelude provides a cron.schedule stand-in instead).
+// prelude provides a cron.schedule stand-in instead; pg_net and Vault likewise get stand-ins).
 if (!(await run('prelude.sql', fs.readFileSync(path.join(here, 'prelude.sql'), 'utf8')))) {
   process.exit(1)
 }
@@ -63,6 +63,7 @@ for (const file of fs
   const sql = fs
     .readFileSync(path.join(migrationsDir, file), 'utf8')
     .replace(/create extension if not exists pg_cron;/g, '')
+    .replace(/create extension if not exists pg_net with schema extensions;/g, '')
   if (!(await run(file, sql))) process.exit(1)
 }
 
@@ -96,9 +97,9 @@ for (const name of files) {
   let sql = fs.readFileSync(file, 'utf8')
   // The setup file's own checks follow its vendored part.
   if (path.basename(file) === HELPERS) sql = helpers[1] ?? ''
-  // PGlite has one connection and no dblink: drop tick.test.sql's busy-lock block (a second
-  // session holding the tick lock). CI still runs it.
-  sql = sql.replace(/do \$\$\ndeclare\n {2}v_conn text;[\s\S]*?\nend;\n\$\$;/, '')
+  // PGlite has one connection and no dblink: drop every dblink block (tick.test.sql's busy lock,
+  // push_send.test.sql's concurrent claims). CI still runs them.
+  sql = sql.replace(/do \$\$\ndeclare\n {2}v_conn text;[\s\S]*?\nend;\n\$\$;/g, '')
 
   const results = await run(name, sql)
   if (!results) {

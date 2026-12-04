@@ -434,6 +434,11 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# Story 6.3: the tick calls push-send through pg_net with the Vault secret in x-proofy-secret (no
+# user JWT), so the gateway's JWT check is off and the function checks the secret itself.
+[functions.push-send]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

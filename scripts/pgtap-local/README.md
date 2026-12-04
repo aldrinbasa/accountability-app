@@ -14,12 +14,14 @@ npm run test:db:local -- votes.test.sql overturns.test.sql   # only the files na
   separate package with its own `package.json` and lockfile, so the app's `npm ci`, the app bundle
   and the layer map never see it. `node_modules` here is git-ignored.
 - Each run starts from an empty database: `prelude.sql` (stand-ins for Supabase's roles and its
-  `auth`, `storage` and `cron` schemas), then every migration in `supabase/migrations` in order,
+  `auth`, `storage`, `cron`, `vault` and `net` schemas), then every migration in `supabase/migrations` in order,
   then pgTAP and the vendored helpers from `00000_setup_test_helpers.sql`.
 - Prints `ok` or `FAIL` with the pass count per file. Exits 1 on a failed assertion, a plan that
   does not match the assertions run, a SQL error or a missing file.
 
-Differences from CI: PGlite is one connection without `dblink` or `pg_cron`, so the migrations'
-`create extension if not exists pg_cron;` is skipped and `tick.test.sql`'s busy-lock block (a
-second session holding the tick lock) is dropped. Anything Supabase-specific beyond `prelude.sql`
+Differences from CI: PGlite is one connection without `dblink`, `pg_cron`, `pg_net` or Vault, so
+the migrations' `create extension if not exists pg_cron;` and `pg_net` lines are skipped (the
+prelude's stand-ins take their place; `net.http_post` only records the request), and every
+dblink block that starts `do $$` / `declare` / `  v_conn text;` (`tick.test.sql`'s busy lock,
+`push_send.test.sql`'s concurrent claims) is dropped. Anything Supabase-specific beyond `prelude.sql`
 can still differ, so a green local run is a pre-push check, not a substitute for CI.
