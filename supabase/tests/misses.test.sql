@@ -115,6 +115,9 @@ alter function private.session_status(public.sessions) set search_path = test_ov
 alter function private.tick_step_1_sessions() set search_path = test_overrides, pg_catalog;
 alter function private.tick_step_4_misses() set search_path = test_overrides, pg_catalog;
 alter function private.tick() set search_path = test_overrides, pg_catalog;
+-- Step 5 on the frozen clock too, so the tick never locks W by the real date (Story 6.7: a locked
+-- week refuses post_checkin).
+alter function private.lock_due_weeks() set search_path = test_overrides, pg_catalog;
 alter function private.tick_step_8_heartbeat(smallint, text, timestamptz) set search_path = test_overrides, pg_catalog;
 alter function public.post_checkin(uuid, uuid, timestamptz, text) set search_path = test_overrides, pg_catalog;
 alter function public.get_friends_today(uuid) set search_path = test_overrides, pg_catalog;
