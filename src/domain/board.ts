@@ -1,4 +1,5 @@
 import { parseIsoDate } from '@/domain/dates'
+import { podiumPlaces } from '@/domain/podium'
 import { formatLockTime } from '@/domain/time-zones'
 
 /**
@@ -278,18 +279,14 @@ export interface BoardLayout {
  * (locked week)").
  */
 export function boardLayout(rows: readonly BoardRow[]): BoardLayout {
-  const winners = rows
-    .filter((row) => row.isWinner)
-    .sort(byName)
-    .map((row) => ({ ...row, rank: 1 }))
   const others = rows.filter((row) => !row.isWinner)
-  const podium: PodiumBlock[] = []
-  if (winners.length > 0) podium.push({ rank: 1, rows: winners })
-  for (const rank of [1, 2, 3] as const) {
-    if (rank === 1 && winners.length > 0) continue
-    const holders = others.filter((row) => row.rank === rank)
-    if (holders.length > 0) podium.push({ rank, rows: holders })
-  }
+  const podium: PodiumBlock[] = podiumPlaces(rows).map(({ place, members }) => ({
+    rank: place,
+    rows:
+      place === 1 && members[0]?.isWinner
+        ? [...members].sort(byName).map((row) => ({ ...row, rank: 1 }))
+        : members,
+  }))
   return {
     podium,
     rows: others.filter((row) => row.rank !== null && row.rank >= 4),

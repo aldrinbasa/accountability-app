@@ -18,8 +18,8 @@ import { Icon } from '@/ui/icon'
 import { cn } from '@/ui/lib/utils'
 import { VoteChip } from '@/ui/vote-chip'
 import { ChallengeActions } from '@/features/challenge/challenge-actions'
-import { CheckinPhoto } from '@/features/feed/checkin-photo'
-import { PhotoViewer } from '@/features/feed/photo-viewer'
+import { CheckinPhoto } from '@/features/photo/checkin-photo'
+import { PhotoViewer } from '@/features/photo/photo-viewer'
 import { useQueryNow } from '@/ui/use-minute-clock'
 
 /** DESIGN.md `mini-polaroid`: -3 / 2.5 / -1.5 deg, repeating. */

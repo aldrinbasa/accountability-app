@@ -13,7 +13,7 @@ import { LateLabel } from '@/ui/late-label'
 import { Polaroid } from '@/ui/polaroid'
 import { VoteChip } from '@/ui/vote-chip'
 import { ChallengeActions } from '@/features/challenge/challenge-actions'
-import { CheckinPhoto } from '@/features/feed/checkin-photo'
+import { CheckinPhoto } from '@/features/photo/checkin-photo'
 
 /**
  * "Marco · Gym · 3/3 · 07:12" with the name in bold, plus the Late label of a late check-in and the

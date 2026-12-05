@@ -1,4 +1,11 @@
-import { DAY_LONG, DAY_SHORT, MONTH_SHORT, parseIsoDate } from '@/domain/dates'
+import {
+  DAY_LONG,
+  DAY_SHORT,
+  dayMonthOf,
+  MONTH_SHORT,
+  parseIsoDate,
+  shortDayOf,
+} from '@/domain/dates'
 
 describe('dates', () => {
   it('parseIsoDate reads YYYY-MM-DD as that calendar day at UTC midnight', () => {
@@ -27,5 +34,17 @@ describe('dates', () => {
     expect(MONTH_SHORT).toHaveLength(12)
     expect(MONTH_SHORT[0]).toBe('Jan')
     expect(MONTH_SHORT[10]).toBe('Nov')
+  })
+
+  it('shortDayOf and dayMonthOf read a server date as that date, empty when malformed', () => {
+    expect(shortDayOf('2026-11-21')).toBe('Sat')
+    expect(shortDayOf('2026-02-30')).toBe('')
+    expect(dayMonthOf('2026-02-30')).toBe('')
+    expect(shortDayOf('21/11/2026')).toBe('')
+    expect(shortDayOf(null)).toBe('')
+    expect(dayMonthOf('2026-11-13')).toBe('13 Nov')
+    expect(dayMonthOf('2026-01-01')).toBe('1 Jan')
+    expect(dayMonthOf('nope')).toBe('')
+    expect(dayMonthOf(null)).toBe('')
   })
 })

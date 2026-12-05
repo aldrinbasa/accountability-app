@@ -2,6 +2,7 @@ import type { BackendErrorCode } from '@/domain/error-codes'
 import { errorCopy } from '@/domain/error-codes'
 import { feedTitle, type FeedCheckin, type FeedRuling, type FeedViewer } from '@/domain/feed'
 import { formatLockTime } from '@/domain/time-zones'
+import { timeLeft, timeLeftCaps, timeLeftSpoken } from '@/domain/countdown'
 
 /**
  * Challenges (Story 5.1). The server decides who may challenge, every time and every outcome
@@ -72,21 +73,11 @@ export function challengeChip(
   now: Date,
 ): ChallengeChip | null {
   if (item.challengeStatus !== 'open' || item.challengeClosesAt === null) return null
-  const closes = Date.parse(item.challengeClosesAt)
-  if (Number.isNaN(closes)) return null
-  const left = closes - now.getTime()
-  if (left <= 0) return null
-  const hours = Math.floor(left / 3_600_000)
-  if (hours >= 1) {
-    return {
-      text: `QUESTIONED · ${hours} H LEFT`,
-      spoken: `questioned, ${hours} ${hours === 1 ? 'hour' : 'hours'} left`,
-    }
-  }
-  const minutes = Math.max(1, Math.floor(left / 60_000))
+  const left = timeLeft(item.challengeClosesAt, now)
+  if (left === null) return null
   return {
-    text: `QUESTIONED · ${minutes} MIN LEFT`,
-    spoken: `questioned, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`,
+    text: `QUESTIONED · ${timeLeftCaps(left)}`,
+    spoken: `questioned, ${timeLeftSpoken(left)}`,
   }
 }
 

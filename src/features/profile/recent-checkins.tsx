@@ -4,8 +4,8 @@ import { PROFILE_COPY } from '@/domain/badges'
 import { useAuthSession } from '@/data/auth-session'
 import { useMemberCheckins } from '@/data/member-profile'
 import { useMemberTimeZone } from '@/data/profile'
-import { CheckinPhoto } from '@/features/feed/checkin-photo'
-import { PhotoViewer } from '@/features/feed/photo-viewer'
+import { CheckinPhoto } from '@/features/photo/checkin-photo'
+import { PhotoViewer } from '@/features/photo/photo-viewer'
 
 /**
  * A member's recent check-ins (Story 4.6) as 52px flat thumbnails (the 360 rendition) that open the

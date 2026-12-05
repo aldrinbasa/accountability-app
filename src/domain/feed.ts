@@ -1,4 +1,5 @@
 import { formatLateLabel, type LateLabel } from '@/domain/checkin'
+import { dayMonthOf, shortDayOf } from '@/domain/dates'
 import type { FeedFreezeResult, FeedFreezeVote } from '@/domain/freeze-vote'
 import type { FeedGoal } from '@/domain/goal'
 import type { FeedVote } from '@/domain/vote'
@@ -454,13 +455,6 @@ export function missLine(item: FeedMiss, viewerId: string): string {
   return isMissTease(item.tease) ? `${line} ${MISS_TEASES[item.tease]}` : line
 }
 
-/** The weekday of a calendar date (`YYYY-MM-DD`), read as that date (no zone shift). */
-function dateLabel(isoDate: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options }).format(
-    new Date(`${isoDate}T00:00:00Z`),
-  )
-}
-
 /**
  * The miss sticky's day: "Thu" when the missed day is within the last 6 days of the viewer's today
  * (or is the viewer's tomorrow, for a member in a zone ahead), else "12 Nov". Empty when the server sent no day.
@@ -470,8 +464,8 @@ export function missDay(missedOn: string | null, zone: string, now: Date): strin
   const days = dayNumber(localDate(now, zone)) - dayNumber(missedOn)
   if (Number.isNaN(days)) return ''
   // -1: a viewer behind the member's zone can see the member's day as their own tomorrow.
-  if (days >= -1 && days <= 6) return dateLabel(missedOn, { weekday: 'short' })
-  return dateLabel(missedOn, { day: 'numeric', month: 'short' })
+  if (days >= -1 && days <= 6) return shortDayOf(missedOn)
+  return dayMonthOf(missedOn)
 }
 
 /**

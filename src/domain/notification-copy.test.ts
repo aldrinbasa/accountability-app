@@ -127,6 +127,65 @@ describe('notificationText (Story 6.2 copy table)', () => {
     )
   })
 
+  it("overturns (Epic 6 retro): the owner's new row and the earlier rows read overturned", () => {
+    const owner = { role: 'owner', owner_name: 'Dev', activity_name: 'Study' }
+    expect(
+      line(
+        'vote_results',
+        { ...owner, outcome: 'counts', overturn: true, freeze_cancelled: false },
+        'checkin',
+      ),
+    ).toBe('Your Study check-in counts now. The ruling was overturned. · Sunday Reset')
+    expect(
+      line(
+        'vote_results',
+        { ...owner, outcome: 'counts', overturn: true, freeze_cancelled: true },
+        'checkin',
+      ),
+    ).toBe(
+      'Your Study check-in counts now. The ruling was overturned. Your freeze on it is cancelled. · Sunday Reset',
+    )
+    const stale = { owner_name: 'Dev', activity_name: 'Study', counts_votes: 0, doesnt_votes: 1 }
+    expect(
+      line(
+        'vote_results',
+        { ...stale, role: 'owner', outcome: 'doesnt_count', overturned: true },
+        'checkin',
+      ),
+    ).toBe(
+      "Your Study check-in didn't count, but the ruling was overturned. It counts now. · Sunday Reset",
+    )
+    expect(
+      line(
+        'vote_results',
+        { ...stale, role: 'challenger', outcome: 'doesnt_count', overturned: true },
+        'checkin',
+      ),
+    ).toBe(
+      "Dev's Study check-in didn't count, but the ruling was overturned. It counts now. · Sunday Reset",
+    )
+    expect(
+      line(
+        'vote_results',
+        { activity_name: 'Study', outcome: 'approved', overturned: true },
+        'freeze',
+      ),
+    ).toBe(
+      'Your Study freeze was approved, then cancelled: the check-in counts again. · Sunday Reset',
+    )
+    // Only a real boolean flag counts; a denied freeze never reads cancelled.
+    expect(line('vote_results', { ...owner, outcome: 'counts', overturn: 'yes' }, 'checkin')).toBe(
+      'Your Study check-in counts. · Sunday Reset',
+    )
+    expect(
+      line(
+        'vote_results',
+        { activity_name: 'Study', outcome: 'denied', overturned: true },
+        'freeze',
+      ),
+    ).toBe('Your Study freeze was denied. · Sunday Reset')
+  })
+
   it('overtaken and weekly winner carry the group inside the sentence', () => {
     expect(line('overtaken', { passer_name: 'Marco' })).toBe(
       'Marco just passed you on Sunday Reset.',

@@ -76,9 +76,13 @@ describe('Reminders field (Plan sheet, add)', () => {
     const { user, dialog } = await openAdd()
     expect(within(field(dialog)).getByText('Fires on your days')).toBeInTheDocument()
     await user.click(within(dialog).getByRole('radio', { name: 'Times per week' }))
-    expect(within(field(dialog)).getByText('Fires daily until you hit 3')).toBeInTheDocument()
+    expect(
+      within(field(dialog)).getByText("Fires on days you haven't checked in, until you hit 3"),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'More' }))
-    expect(within(field(dialog)).getByText('Fires daily until you hit 4')).toBeInTheDocument()
+    expect(
+      within(field(dialog)).getByText("Fires on days you haven't checked in, until you hit 4"),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('radio', { name: 'Task' }))
     // The deadline defaults to Sunday (the preview's week end).
     expect(within(field(dialog)).getByText('Fires daily until done or Sun')).toBeInTheDocument()
@@ -218,6 +222,44 @@ describe('First reminder: the push ask', () => {
     expect(backend.setReminders).toHaveBeenCalledWith('commitment-1', ['07:00', '18:00'])
   })
 
+  it('the Sticky leaves focus on the Time field it opened from and announces itself instead (Epic 6 retro F8)', async () => {
+    const push = createFakePush({ state: 'default' })
+    const { user, dialog } = await openAdd(createFakeBackend(), push)
+    const input = await addTime(user, dialog, '07:00')
+    const ask = await within(dialog).findByRole('region', { name: 'NOTIFICATIONS' })
+    // The iOS picker stays open: the field keeps focus, the Sticky does not take it.
+    expect(input).toHaveFocus()
+    expect(ask).not.toHaveFocus()
+    // A screen reader still hears the ask, through a polite live region.
+    // (filled a moment after the region appears, so the region is not new when its text lands).
+    const status = within(ask).getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+    await waitFor(() =>
+      expect(status).toHaveTextContent(
+        'NOTIFICATIONS. Want a ping for your reminders, votes and results? Misses never get pushed to anyone.',
+      ),
+    )
+    // "Not now" while focus is still on the field: focus stays there, nothing refocuses it.
+    within(ask).getByRole('button', { name: 'Not now' }).click()
+    await waitFor(() =>
+      expect(
+        within(dialog).queryByRole('region', { name: 'NOTIFICATIONS' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('07:00')
+  })
+
+  it('a member who moved into the Sticky gets focus back on the field when it closes', async () => {
+    const push = createFakePush({ state: 'default' })
+    const { user, dialog } = await openAdd(createFakeBackend(), push)
+    const input = await addTime(user, dialog, '07:00')
+    const ask = await within(dialog).findByRole('region', { name: 'NOTIFICATIONS' })
+    await user.click(within(ask).getByRole('button', { name: 'Not now' }))
+    expect(within(dialog).queryByRole('region', { name: 'NOTIFICATIONS' })).not.toBeInTheDocument()
+    await waitFor(() => expect(input).toHaveFocus())
+  })
+
   it('needs_install (a Safari tab): the install banner copy shows instead', async () => {
     const push = createFakePush({ state: 'needs_install' })
     const { user, dialog } = await openAdd(createFakeBackend(), push)
@@ -267,7 +309,9 @@ describe('Reminders field (edit)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Edit habit' })
     const reminders = await within(dialog).findByRole('group', { name: 'Reminders' })
     expect(within(reminders).getByLabelText('Reminder 1')).toHaveValue('07:00')
-    expect(within(dialog).getByText('Fires daily until you hit 3')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText("Fires on days you haven't checked in, until you hit 3"),
+    ).toBeInTheDocument()
     await user.click(within(reminders).getByRole('button', { name: 'Remove reminder 07:00' }))
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(dialog).not.toBeInTheDocument())

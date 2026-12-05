@@ -16,7 +16,7 @@
 -- routines that read the clock get their search_path pointed at test_overrides.
 begin;
 set local timezone = 'UTC';
-select plan(23);
+select plan(24);
 
 select tests.create_supabase_user(u)
 from pg_catalog.unnest(array['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'hank']) u;
@@ -232,12 +232,20 @@ select is(pg_temp.ot('dave') || '|' || pg_temp.ot('erin'), '|',
 select is(pg_temp.ot('hank'), '', 'an unscored member gets nothing');
 
 -- ===== Other passer, same day: 12:30 erin 1 of 2 = 50 passes alice, bob and carol =====
+-- alice has "Overtaken" off first (Story 6.8 prefs through the real producer; Epic 6 retro F5).
+select tests.authenticate_as('alice');
+select public.set_notification_pref('overtaken', false);
+reset role;
 select tests.freeze_time('2026-11-20 12:30:00+00');
 select is(pg_temp.post('erin', 'p2', 'e1', '2026-11-20 12:29:00+00'), 3,
   'erin passes alice, bob and carol');
 select is(pg_temp.ot('alice') || '|' || pg_temp.ot('bob') || '|' || pg_temp.ot('carol'),
   'Crew:Erin:2026-11-20|Crew:Alice:2026-11-20|Crew:Alice:2026-11-20',
   'alice gets her first row; bob and carol were already told today (dedupe), still naming the first passer');
+select is(
+  (select n.push_wanted::text || ':' || coalesce(n.push_status, '-') from public.notifications n
+   where n.type = 'overtaken' and n.user_id = tests.get_supabase_uid('alice')),
+  'false:-', 'post_checkin with "Overtaken" off: alice''s row is written unwanted (no push status)');
 
 -- ===== Next recipient-local day: 16:00 UTC = Sat 01:00 in Tokyo =====
 -- bob and carol move back ahead (2 of 4 = 50, 2 done, ahead of erin's 50 with 1 done).

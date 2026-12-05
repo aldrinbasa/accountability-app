@@ -43,3 +43,24 @@ export function parseIsoDate(value: string): Date | null {
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
   return Number.isNaN(date.getTime()) ? null : date
 }
+
+/** A server date that names a real day ('2026-02-30' would roll to 2 Mar: null instead). */
+function exactIsoDate(isoDate: string | null): Date | null {
+  const date = isoDate === null ? null : parseIsoDate(isoDate)
+  return date !== null && date.toISOString().slice(0, 10) === isoDate ? date : null
+}
+
+/**
+ * "Sat": the short weekday of a server date (`YYYY-MM-DD`), read as that date (no zone shift).
+ * Empty when the date is missing or malformed. The one day formatter (Epic 6 retro D4).
+ */
+export function shortDayOf(isoDate: string | null): string {
+  const date = exactIsoDate(isoDate)
+  return date === null ? '' : (DAY_SHORT[date.getUTCDay()] ?? '')
+}
+
+/** "13 Nov": the day and short month of a server date; empty when missing or malformed. */
+export function dayMonthOf(isoDate: string | null): string {
+  const date = exactIsoDate(isoDate)
+  return date === null ? '' : `${date.getUTCDate()} ${MONTH_SHORT[date.getUTCMonth()] ?? ''}`
+}

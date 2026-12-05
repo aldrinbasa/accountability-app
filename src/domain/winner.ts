@@ -1,4 +1,5 @@
 import { parseIsoDate } from '@/domain/dates'
+import { podiumPlaces } from '@/domain/podium'
 
 /**
  * The weekly winner (Story 4.5): what `get_winner_week` returns, the Winner card's copy and the rule
@@ -155,14 +156,7 @@ export interface WinnerPodiumBlock {
  * Members sharing a rank share a block.
  */
 export function winnerPodiumBlocks(week: WinnerWeek): WinnerPodiumBlock[] {
-  const blocks: WinnerPodiumBlock[] = []
-  const winners = winnersOf(week)
-  if (winners.length > 0) blocks.push({ place: 1, members: winners })
-  for (const place of [2, 3] as const) {
-    const members = week.podium.filter((member) => !member.isWinner && member.rank === place)
-    if (members.length > 0) blocks.push({ place, members })
-  }
-  return blocks
+  return podiumPlaces(week.podium)
 }
 
 /** A podium member for screen readers, worded like the Board: "Marco, rank 1, weekly winner, 94 weekly points." */

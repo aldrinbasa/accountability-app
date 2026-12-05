@@ -1,6 +1,7 @@
-import { DAY_SHORT } from '@/domain/dates'
+import { shortDayOf } from '@/domain/dates'
 import type { FreezeWhich } from '@/domain/freeze'
 import { cancelledLine, type FreezeChoice, type VoteKicker, type VoteTally } from '@/domain/vote'
+import { timeLeft, timeLeftCaps, timeLeftSpoken } from '@/domain/countdown'
 
 /**
  * Freeze votes and their outcomes (Story 5.5). The server decides who may vote, every time and the
@@ -139,30 +140,12 @@ export function freezeVoteKicker(
 ): VoteKicker {
   const plain = { text: FREEZE_VOTE_COPY.kicker, spoken: 'Freeze request' }
   if (vote.status !== 'pending') return plain
-  const closes = Date.parse(vote.closesAt)
-  if (Number.isNaN(closes)) return plain
-  const left = closes - now.getTime()
-  if (left <= 0) return plain
-  const hours = Math.floor(left / 3_600_000)
-  if (hours >= 1) {
-    return {
-      text: `${FREEZE_VOTE_COPY.kicker} · ${hours} H LEFT`,
-      spoken: `Freeze request, ${hours} ${hours === 1 ? 'hour' : 'hours'} left`,
-    }
-  }
-  const minutes = Math.max(1, Math.floor(left / 60_000))
+  const left = timeLeft(vote.closesAt, now)
+  if (left === null) return plain
   return {
-    text: `${FREEZE_VOTE_COPY.kicker} · ${minutes} MIN LEFT`,
-    spoken: `Freeze request, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`,
+    text: `${FREEZE_VOTE_COPY.kicker} · ${timeLeftCaps(left)}`,
+    spoken: `Freeze request, ${timeLeftSpoken(left)}`,
   }
-}
-
-/** "Sat": the weekday of a calendar date (`YYYY-MM-DD`), read as that date; empty when malformed. */
-export function dayOf(isoDate: string | null): string {
-  if (isoDate === null || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return ''
-  const at = new Date(`${isoDate}T00:00:00Z`)
-  if (Number.isNaN(at.getTime())) return ''
-  return DAY_SHORT[at.getUTCDay()] ?? ''
 }
 
 function isWeek(subject: Pick<FreezeSubject, 'scheduleType'>): boolean {
@@ -171,7 +154,7 @@ function isWeek(subject: Pick<FreezeSubject, 'scheduleType'>): boolean {
 
 /** "Study on Sat" ("Study" when the server sent no day). */
 function dayTitle(subject: Pick<FreezeSubject, 'title' | 'sessionDay'>): string {
-  const day = dayOf(subject.sessionDay)
+  const day = shortDayOf(subject.sessionDay)
   return day ? `${subject.title} on ${day}` : subject.title
 }
 

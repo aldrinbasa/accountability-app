@@ -2,6 +2,7 @@ import { isOverturned, overturnLine, rulingLine } from '@/domain/challenge'
 import type { BackendErrorCode } from '@/domain/error-codes'
 import { errorCopy } from '@/domain/error-codes'
 import { feedTitle, type ChallengeStatus, type FeedCheckin, type FeedRuling } from '@/domain/feed'
+import { timeLeft, timeLeftCaps, timeLeftSpoken } from '@/domain/countdown'
 
 /**
  * Votes on a challenge (Story 5.2). The server decides who may vote, every time and every count
@@ -170,21 +171,11 @@ export interface VoteKicker {
 export function voteKicker(vote: Pick<FeedVote, 'status' | 'closesAt'>, now: Date): VoteKicker {
   const plain = { text: VOTE_COPY.kicker, spoken: 'Question' }
   if (vote.status !== 'open') return plain
-  const closes = Date.parse(vote.closesAt)
-  if (Number.isNaN(closes)) return plain
-  const left = closes - now.getTime()
-  if (left <= 0) return plain
-  const hours = Math.floor(left / 3_600_000)
-  if (hours >= 1) {
-    return {
-      text: `${VOTE_COPY.kicker} · ${hours} H LEFT`,
-      spoken: `Question, ${hours} ${hours === 1 ? 'hour' : 'hours'} left`,
-    }
-  }
-  const minutes = Math.max(1, Math.floor(left / 60_000))
+  const left = timeLeft(vote.closesAt, now)
+  if (left === null) return plain
   return {
-    text: `${VOTE_COPY.kicker} · ${minutes} MIN LEFT`,
-    spoken: `Question, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`,
+    text: `${VOTE_COPY.kicker} · ${timeLeftCaps(left)}`,
+    spoken: `Question, ${timeLeftSpoken(left)}`,
   }
 }
 

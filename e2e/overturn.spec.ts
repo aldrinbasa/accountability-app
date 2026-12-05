@@ -2,6 +2,16 @@ import { execFileSync } from 'node:child_process'
 import { expect, test } from './support/fixtures'
 import { createFirstGroup, readInviteCode, signUp, tab } from './support/members'
 import { addTaskToday, checkIn, dueRow } from './support/plan'
+import type { Page } from '@playwright/test'
+
+/** Opens the bell list from the current tab screen (a reload first, so the list is fresh). */
+async function openBell(phone: Page) {
+  await phone.reload()
+  const bell = phone.getByRole('button', { name: /^Notifications/ })
+  await expect(bell).toBeVisible({ timeout: 15_000 })
+  await bell.click()
+  await expect(phone).toHaveURL(/\/notifications/)
+}
 
 /**
  * Story 5.3 against the local stack, in a group of two: Ben posts his task; Ada (the admin)
@@ -73,6 +83,23 @@ test('the admin overturns a Fake ruling and the check-in counts again', async ({
   const row = ben.locator('[data-component="due-row"]').filter({ hasText: 'Grocery run' })
   await expect(row).toHaveAttribute('data-done', '', { timeout: 15_000 })
   await expect(ben.getByRole('button', { name: 'Check in Grocery run' })).toHaveCount(0)
+
+  // Epic 6 retro (F2): Ben's bell holds the new "counts now" row, and the earlier result row now
+  // says the ruling was overturned. (Counts are not pinned: the minute tick can add rows.)
+  await openBell(ben)
+  await expect(
+    ben.getByRole('button', {
+      name: /^Your Grocery run check-in counts now\. The ruling was overturned\.(?! Your freeze)/,
+    }),
+  ).toBeVisible({ timeout: 15_000 })
+  await expect(
+    ben.getByRole('button', {
+      name: /^Your Grocery run check-in didn't count, but the ruling was overturned\. It counts now\./,
+    }),
+  ).toBeVisible()
+  await expect(
+    ben.getByRole('button', { name: /^Your Grocery run check-in didn't count\. / }),
+  ).toHaveCount(0)
 })
 
 /**
@@ -181,4 +208,21 @@ test('an overturn cancels the freeze on the ruled session', async ({ page, newPh
   await expect(row).toHaveAttribute('data-done', '', { timeout: 15_000 })
   await expect(row).not.toHaveAttribute('data-frozen', '')
   await expect(row.getByText(/^Frozen · /)).toHaveCount(0)
+
+  // Epic 6 retro (F2): one new row for Ben, with the freeze line; the "approved" row now reads
+  // approved, then cancelled.
+  await openBell(ben)
+  await expect(
+    ben.getByRole('button', {
+      name: /^Your Grocery run check-in counts now\. The ruling was overturned\. Your freeze on it is cancelled\./,
+    }),
+  ).toBeVisible({ timeout: 15_000 })
+  await expect(
+    ben.getByRole('button', {
+      name: /^Your Grocery run freeze was approved, then cancelled: the check-in counts again\./,
+    }),
+  ).toBeVisible()
+  await expect(
+    ben.getByRole('button', { name: /^Your Grocery run freeze was approved\. / }),
+  ).toHaveCount(0)
 })

@@ -13,7 +13,7 @@ import {
 import { LateLabel } from '@/ui/late-label'
 import { claimSheet, releaseSheet, type SheetHandle } from '@/ui/sheet-history'
 import { CameraControl } from '@/features/camera/camera-overlay'
-import { CheckinPhoto } from '@/features/feed/checkin-photo'
+import { CheckinPhoto } from '@/features/photo/checkin-photo'
 
 export interface PhotoViewerProps {
   /** The check-in shown; null when closed. */

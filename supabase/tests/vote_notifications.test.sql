@@ -20,7 +20,7 @@
 -- clock get their search_path pointed at test_overrides.
 begin;
 set local timezone = 'UTC';
-select plan(43);
+select plan(46);
 
 select tests.create_supabase_user(u)
 from pg_catalog.unnest(array['alice', 'bob', 'carol', 'dan', 'eve', 'frank',
@@ -466,6 +466,10 @@ select is(
   '["T8", "T7"]', 'the ruling feed event names the same leavers in the same order');
 
 -- ===== Trio freezes: recipients, day labels, both outcomes, a withdrawn request =====
+-- carol has "Votes" off (Story 6.8 prefs through the real producer; Epic 6 retro F5).
+select tests.authenticate_as('carol');
+select public.set_notification_pref('votes_to_cast', false);
+reset role;
 select tests.freeze_time('2026-11-16 09:00:00+00');
 select tests.authenticate_as('bob');
 select pg_catalog.set_config('test.r1', (select r.freeze_request_id from public.request_freeze(
@@ -503,6 +507,18 @@ select is(
      and n.target_id = current_setting('test.r1')::uuid),
   'votes:freeze:' || current_setting('test.r1') || ':' || tests.get_supabase_uid('carol'),
   'a freeze vote row''s dedupe key names the request and the recipient');
+select is(
+  (select pg_catalog.string_agg(p.display_name || ':' || n.push_wanted::text || ':' || coalesce(n.push_status, '-'),
+     ',' order by p.display_name)
+   from public.notifications n join public.profiles p on p.id = n.user_id
+   where n.type = 'votes_to_cast' and n.target_id = current_setting('test.r1')::uuid),
+  'Alice:true:pending,Carol:false:-',
+  'request_freeze with "Votes" off: carol''s row is written unwanted, alice''s pending');
+
+-- bob has "Vote results" off before the requests close.
+select tests.authenticate_as('bob');
+select public.set_notification_pref('vote_results', false);
+reset role;
 
 select tests.freeze_time('2026-11-16 09:01:00+00');
 select tests.authenticate_as('alice');
@@ -524,6 +540,12 @@ select is(
    from public.notifications n where n.type = 'vote_results' and n.target_id = current_setting('test.r1')::uuid),
   'freeze|result:' || current_setting('test.r1') || ':' || tests.get_supabase_uid('bob') || '|Gym|Trio',
   'a freeze result targets the request, dedupes per recipient, names the activity and group');
+select is(
+  (select pg_catalog.string_agg(n.push_wanted::text || ':' || coalesce(n.push_status, '-'), ',')
+   from public.notifications n
+   where n.type = 'vote_results' and n.target_id in (current_setting('test.r1')::uuid, current_setting('test.r2')::uuid)),
+  'false:-,false:-',
+  'close_vote with "Vote results" off: both result rows are written unwanted (no push status)');
 
 -- Withdrawn (as a check-in on the session does): no result.
 update public.freeze_requests set status = 'withdrawn', closed_at = '2026-11-16 09:02:00+00'
@@ -573,6 +595,11 @@ where s.week_start = '2026-11-09'
 select private.ensure_group_week(current_setting('test.' || g)::uuid, '2026-11-09')
 from pg_catalog.unnest(array['trio', 'pair', 'solo', 'ten']) g;
 
+-- eve has "Weekly winner" off before the lock.
+select tests.authenticate_as('eve');
+select public.set_notification_pref('weekly_winner', false);
+reset role;
+
 select tests.freeze_time('2026-11-19 00:00:01+00');
 select is(
   (select pg_catalog.string_agg(private.lock_week(current_setting('test.' || g)::uuid, '2026-11-09')::text, ',' order by o)
@@ -604,6 +631,13 @@ select is(
   'week|null|2026-11-09|winner:' || current_setting('test.pair') || ':2026-11-09:'
   || tests.get_supabase_uid('eve') || '|Pair',
   'the winner row targets the week, dedupes per group, week and recipient, names the group');
+select is(
+  (select pg_catalog.string_agg(p.display_name || ':' || n.push_wanted::text || ':' || coalesce(n.push_status, '-'),
+     ',' order by p.display_name)
+   from public.notifications n join public.profiles p on p.id = n.user_id
+   where n.type = 'weekly_winner' and n.group_id = current_setting('test.pair')::uuid),
+  'Dan:true:pending,Eve:false:-',
+  'lock_week with "Weekly winner" off: eve''s row is written unwanted, dan''s pending');
 
 select tests.freeze_time('2026-11-19 00:05:00+00');
 select is(

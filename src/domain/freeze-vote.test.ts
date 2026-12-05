@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { shortDayOf } from '@/domain/dates'
 import {
-  dayOf,
   freezeCancelledLine,
   freezeChoiceButtonLabel,
   freezeChoiceLabel,
@@ -144,9 +144,9 @@ describe('freeze outcome copy (Story 5.5)', () => {
   it('whose request, and the day of a date', () => {
     expect(freezeResultWho(feedFreezeResult(), 'user-1')).toBe("Dev's request")
     expect(freezeResultWho(feedFreezeResult(), 'user-4')).toBe('Your request')
-    expect(dayOf('2026-11-21')).toBe('Sat')
-    expect(dayOf('nope')).toBe('')
-    expect(dayOf(null)).toBe('')
+    expect(shortDayOf('2026-11-21')).toBe('Sat')
+    expect(shortDayOf('nope')).toBe('')
+    expect(shortDayOf(null)).toBe('')
   })
 })
 

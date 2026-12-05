@@ -12,7 +12,7 @@
 -- pointed at test_overrides. November 2026: GMT in London (UTC+0), NZDT in Auckland (UTC+13);
 -- week D = Mon 16 Nov. March 2026: London springs forward on Sun 29 Mar (GMT -> BST).
 begin;
-select plan(47);
+select plan(49);
 
 select tests.create_supabase_user('alice');
 select tests.create_supabase_user('bob');
@@ -435,6 +435,23 @@ select ok(not pg_temp.nudged(pg_temp.sid('a6', 7::smallint, '2026-03-23')), 'on 
 select tests.freeze_time('2026-03-29 18:05:00+00');
 select private.tick_step_6_nudges();
 select ok(pg_temp.nudged(pg_temp.sid('a6', 7::smallint, '2026-03-23')), 'on the DST day the nudge fires at 19:00 BST (18:00 UTC)');
+
+-- ===== Nudge switched off (Story 6.8 prefs through the real step; Epic 6 retro F4) =====
+-- bob (Auckland): Paint on Mondays in week E; his Monday 19:00 NZDT = Mon 23 Nov 06:00 UTC. He
+-- turns the nudge off first: the step writes no row at all.
+select tests.freeze_time('2026-11-22 20:00:00+00');
+select pg_catalog.set_config('test.b3', pg_temp.add_plan('bob', 'g1', 'paint', array[1]::smallint[], null, '2026-11-23')::text, true);
+select pg_temp.add_day_sessions(current_setting('test.b3')::uuid, '2026-11-23', array[1]::smallint[]);
+select tests.authenticate_as('bob');
+select public.set_notification_pref('nudge', false);
+reset role;
+select tests.freeze_time('2026-11-23 06:05:00+00');
+select is(private.tick_step_6_nudges(), null, 'nudge off: the step runs clean');
+select ok(
+  not pg_temp.nudged(pg_temp.sid('b3', 1::smallint, '2026-11-23'))
+  and not exists (select 1 from public.notifications n
+                  where n.user_id = tests.get_supabase_uid('bob') and n.created_at >= '2026-11-22 20:00:00+00'),
+  'nudge off: an open session due at 19:00 gets no row at all');
 
 -- ===== Error paths =====
 -- Week E (Mon 23 Nov). alice: e1 Paint and e2 Run on Mondays, e3 Walk on Tuesdays. queue_notification

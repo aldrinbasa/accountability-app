@@ -37,7 +37,7 @@ export type ReminderNoteFor =
   | { kind: 'task'; deadline: string | null }
 
 /**
- * The note under the Reminders field: "Fires on your days" (fixed days), "Fires daily until you hit
+ * The note under the Reminders field: "Fires on your days" (fixed days), "Fires on days you haven't checked in, until you hit
  * 3" (times per week, with the chosen target) or "Fires daily until done or Sun" (task, with its
  * deadline day; "Fires daily until done" before a deadline is known).
  */
@@ -49,7 +49,7 @@ export function reminderNote(note: ReminderNoteFor): string {
   }
   return note.scheduleType === 'fixed_days'
     ? REMINDER_COPY.fixedNote
-    : `Fires daily until you hit ${note.target}`
+    : `Fires on days you haven't checked in, until you hit ${note.target}`
 }
 
 /**

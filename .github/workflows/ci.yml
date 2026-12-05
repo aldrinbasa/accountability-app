@@ -37,8 +37,8 @@ jobs:
     name: Verify · typecheck · lint · test · build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -67,11 +67,11 @@ jobs:
     name: Database · pgTAP · generated types
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # The types bot pushes with its own token; the stored GITHUB_TOKEN header would override it.
           persist-credentials: false
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v2.1.2
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: Start local Supabase (database, auth, storage)
@@ -91,7 +91,7 @@ jobs:
           fi
       - name: Upload freshly generated types
         if: steps.types.outputs.stale == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: database-types
           path: ${{ runner.temp }}/database.types.ts
@@ -132,13 +132,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v2.1.2
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       # Keeps kong (API gateway), postgrest, auth (gotrue), storage-api (check-in photos, Story 3.2) and
@@ -180,7 +180,7 @@ jobs:
       # Also on success: a test that passed only on retry keeps its first attempt's trace.
       - name: Upload Playwright report and traces
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: playwright-report
           path: |
@@ -220,7 +220,7 @@ jobs:
       VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
       VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Auth config + migrations + Edge Functions to proofy-dev
         uses: ./.github/actions/supabase-push
       # No prebuild: Vercel builds the source on its side, where it injects the Preview-scope env
@@ -247,6 +247,10 @@ jobs:
             "$api/v2/deployments/$id/aliases?teamId=$VERCEL_ORG_ID"
           echo
           echo "https://$STABLE_DEV_URL now serves $DEPLOY_URL"
+      # Epic 6 retro (A1): the live build must carry this environment's VAPID public key (Vercel
+      # builds with its own VITE_VAPID_PUBLIC_KEY, which CI cannot see). Warning only on dev.
+      - name: Check the deployed app's VAPID public key (warn)
+        run: bash scripts/check-vapid-key.sh "https://$STABLE_DEV_URL" warn
 
   deploy-prod:
     name: Deploy production
@@ -279,9 +283,12 @@ jobs:
       VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
       VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Auth config + migrations + Edge Functions to proofy-prod
         uses: ./.github/actions/supabase-push
       # Vercel builds with its Production-scope env vars (VITE_SUPABASE_* for proofy-prod).
       - name: Deploy to Vercel Production
         run: npx --yes "vercel@$VERCEL_CLI_VERSION" deploy --prod --yes --token="$VERCEL_TOKEN"
+      # Epic 6 retro (A1): on prod a missing or different VAPID public key fails the job.
+      - name: Check the deployed app's VAPID public key (fail)
+        run: bash scripts/check-vapid-key.sh "https://proofy.aldrinbasa.online" fail

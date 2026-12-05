@@ -31,10 +31,10 @@ describe('reminderNote', () => {
       'Fires on your days',
     )
     expect(reminderNote({ kind: 'commitment', scheduleType: 'times_per_week', target: 3 })).toBe(
-      'Fires daily until you hit 3',
+      "Fires on days you haven't checked in, until you hit 3",
     )
     expect(reminderNote({ kind: 'commitment', scheduleType: 'times_per_week', target: 5 })).toBe(
-      'Fires daily until you hit 5',
+      "Fires on days you haven't checked in, until you hit 5",
     )
     expect(reminderNote({ kind: 'task', deadline: '2026-11-22' })).toBe(
       'Fires daily until done or Sun',

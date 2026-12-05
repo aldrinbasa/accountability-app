@@ -30,6 +30,8 @@ function openPicker(input: HTMLInputElement) {
  * Time field (DESIGN.md `time-field`): a field-styled box with the alarm icon reading the chosen
  * time (`HH:MM`) or `emptyText`, with a transparent native `<input type="time">` over it, so a tap
  * opens the platform picker (iOS, Android; `showPicker` on desktop). The ref goes to the native input.
+ * On blur it reports the native value when it differs from `value`: iOS can hold a picked time
+ * without a change event, and the next render would drop it (Epic 6 retro F8).
  */
 export const TimeField = forwardRef<HTMLInputElement, TimeFieldProps>(function TimeField(
   { label, value, emptyText, onChange, trailing, describedBy, id },
@@ -60,6 +62,12 @@ export const TimeField = forwardRef<HTMLInputElement, TimeFieldProps>(function T
           aria-describedby={describedBy}
           onClick={(event) => openPicker(event.currentTarget)}
           onChange={(event) => onChange(event.target.value === '' ? null : event.target.value)}
+          onBlur={(event) => {
+            // HH:MM only: a native "HH:MM:SS" for the same minute is no change.
+            const raw = event.target.value.slice(0, 5)
+            const native = raw === '' ? null : raw
+            if (native !== value) onChange(native)
+          }}
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
       </div>

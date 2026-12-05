@@ -13,6 +13,10 @@ import type { NotificationFields } from '@/domain/notifications'
  *   `outcome` (`counts` | `doesnt_count`), `counts_votes`, `doesnt_votes`, optional `left_names`.
  * - `vote_results` + `freeze`: `activity_name`, `outcome` (`approved` | `denied`), optional
  *   `left_names`.
+ * - Overturns (Epic 6 retro F2): the owner's new row is `vote_results` + `checkin` with `role` owner,
+ *   `outcome` counts, `overturn: true` and `freeze_cancelled` (true when it cancelled an approved
+ *   freeze). Earlier result rows of that challenge, and the cancelled freeze's result row, get
+ *   `overturned: true` in place and read as overturned.
  * - `overtaken`: `passer_name`. `weekly_winner`: `winner_count`.
  * Anything unknown or missing reads "Something new is waiting in Proofy." It never throws.
  */
@@ -36,6 +40,10 @@ function str(params: NotificationFields['params'], key: string): string | null {
 function count(params: NotificationFields['params'], key: string): number | null {
   const value = params[key]
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null
+}
+
+function flag(params: NotificationFields['params'], key: string): boolean {
+  return params[key] === true
 }
 
 function names(params: NotificationFields['params'], key: string): string[] {
@@ -113,6 +121,12 @@ function sentence(
       const outcome = str(params, 'outcome')
       if (fields.targetKind === 'freeze' || outcome === 'approved' || outcome === 'denied') {
         if (outcome !== 'approved' && outcome !== 'denied') return null
+        if (outcome === 'approved' && flag(params, 'overturned')) {
+          return {
+            text: `Your ${activity} freeze was approved, then cancelled: the check-in counts again.`,
+            suffix: true,
+          }
+        }
         return {
           text: `Your ${activity} freeze was ${outcome}.${leftNote(params)}`,
           suffix: true,
@@ -125,6 +139,19 @@ function sentence(
       if (role === 'owner') subject = 'Your'
       else if (role === 'challenger' && owner) subject = `${owner}'s`
       else return null
+      if (role === 'owner' && outcome === 'counts' && flag(params, 'overturn')) {
+        const freeze = flag(params, 'freeze_cancelled') ? ' Your freeze on it is cancelled.' : ''
+        return {
+          text: `Your ${activity} check-in counts now. The ruling was overturned.${freeze}`,
+          suffix: true,
+        }
+      }
+      if (outcome === 'doesnt_count' && flag(params, 'overturned')) {
+        return {
+          text: `${subject} ${activity} check-in didn't count, but the ruling was overturned. It counts now.`,
+          suffix: true,
+        }
+      }
       const counted = outcome === 'counts'
       const verdict = counted ? 'counts.' : "didn't count."
       const votes = tally(

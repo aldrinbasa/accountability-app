@@ -10,7 +10,7 @@ description: >-
 runs:
   using: composite
   steps:
-    - uses: supabase/setup-cli@v1
+    - uses: supabase/setup-cli@v2.1.2
       with:
         # Same pinned CLI as ci.yml. Never `latest`.
         version: 3.1.0

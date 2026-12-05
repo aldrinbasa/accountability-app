@@ -456,12 +456,13 @@ select tests.freeze_time('2026-11-16 20:50:00+00');
 select private.tick_step_6_reminders();
 select is((select count(*)::integer from public.notifications n where n.reminder_id = pg_temp.rid('a2', '20:00')), 1,
   'and only once');
--- Tue: 1 of 3 counted (checked in that morning): still fires.
+-- Tue: 1 of 3 counted (checked in that morning): no reminder on a day already checked in (Epic 6
+-- retro Q10; the daily firing below the target is covered by Monday above).
 select pg_temp.check_in((select s.id from public.sessions s where s.commitment_id = current_setting('test.a2')::uuid and s.slot = 1),
   '2026-11-17 08:00+00');
 select tests.freeze_time('2026-11-17 20:01:00+00');
 select private.tick_step_6_reminders();
-select ok(pg_temp.fired('a2', '20:00', '2026-11-17'), 'times per week fires daily while below the target');
+select ok(not pg_temp.fired('a2', '20:00', '2026-11-17'), 'times per week skips a day already checked in');
 -- Wed: 2 counted and the third row frozen: the target (2) is met.
 select pg_temp.check_in((select s.id from public.sessions s where s.commitment_id = current_setting('test.a2')::uuid and s.slot = 2),
   '2026-11-18 08:00+00');

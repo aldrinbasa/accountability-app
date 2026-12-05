@@ -28,7 +28,7 @@ import { Icon } from '@/ui/icon'
 import { InlineRetry } from '@/ui/inline-retry'
 import { cn } from '@/ui/lib/utils'
 import { StickyNote } from '@/ui/sticky-note'
-import { CheckinPhoto } from '@/features/feed/checkin-photo'
+import { CheckinPhoto } from '@/features/photo/checkin-photo'
 import { useVoteActions } from '@/features/vote/use-vote-actions'
 
 const CHOICES: readonly VoteChoice[] = ['fake', 'real']

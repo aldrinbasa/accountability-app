@@ -33,8 +33,9 @@ type Mode = 'idle' | 'ask' | 'install'
 /**
  * The shared pre-permission flow (Story 6.1, UX-DR125). `default`: the yellow Sticky asks in context
  * and only its "Turn on" calls the OS prompt; `needs_install`: the Safari-tab banner copy with
- * "Show me how"; other states resolve at once. Focus goes back to where it was when the Sticky
- * closes.
+ * "Show me how"; other states resolve at once. When the Sticky closes, focus goes back to where it
+ * was only if the Sticky took it or focus is inside it (Epic 6 retro F8: a Time field that kept its
+ * focus is never refocused, which would reopen the iOS picker).
  */
 export function usePushPermission(): PushPermissionFlow {
   const state = usePushState()
@@ -45,6 +46,7 @@ export function usePushPermission(): PushPermissionFlow {
   const [busy, setBusy] = useState(false)
   const resolver = useRef<((outcome: PushAskOutcome) => void) | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
+  const stickyTookFocus = useRef(false)
 
   const settle = useCallback((outcome: PushAskOutcome) => {
     const resolve = resolver.current
@@ -61,7 +63,12 @@ export function usePushPermission(): PushPermissionFlow {
       settle(outcome)
       const target = returnFocus.current
       returnFocus.current = null
-      if (target?.isConnected) requestAnimationFrame(() => target.focus())
+      // Back where it was when the Sticky took focus, or when the member moved into it (its
+      // buttons unmount now); never when focus stayed on the field that opened it.
+      const focusInSticky = document.activeElement?.closest('[data-component="push-ask"]') != null
+      const restore = stickyTookFocus.current || focusInSticky
+      stickyTookFocus.current = false
+      if (restore && target?.isConnected) requestAnimationFrame(() => target.focus())
     },
     [settle],
   )
@@ -79,6 +86,7 @@ export function usePushPermission(): PushPermissionFlow {
       case 'default':
         returnFocus.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null
+        stickyTookFocus.current = false
         setMode('ask')
         return new Promise((resolve) => {
           resolver.current = resolve
@@ -120,6 +128,9 @@ export function usePushPermission(): PushPermissionFlow {
     prompt = (
       <PushAskSticky
         busy={busy}
+        onTookFocus={() => {
+          stickyTookFocus.current = true
+        }}
         onTurnOn={() => void onTurnOn()}
         onNotNow={() => {
           declinePushAsk()

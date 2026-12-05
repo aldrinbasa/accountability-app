@@ -1,6 +1,7 @@
 import { DAY_SHORT, MONTH_SHORT } from '@/domain/dates'
 import { errorCopy, type BackendErrorCode } from '@/domain/error-codes'
 import type { TodayItem } from '@/domain/today'
+import { timeLeft, timeLeftShort } from '@/domain/countdown'
 
 /**
  * Freeze requests (Story 5.4). The server decides every window, target and outcome
@@ -277,13 +278,8 @@ export function planRowPending(
  * ("5 min left"). Null once `closes_at` has passed (the tick closes it).
  */
 export function freezeTimeLeft(closesAt: string, now: Date): string | null {
-  const closes = Date.parse(closesAt)
-  if (Number.isNaN(closes)) return null
-  const left = closes - now.getTime()
-  if (left <= 0) return null
-  const hours = Math.floor(left / 3_600_000)
-  if (hours >= 1) return `${hours} h left`
-  return `${Math.max(1, Math.floor(left / 60_000))} min left`
+  const left = timeLeft(closesAt, now)
+  return left === null ? null : timeLeftShort(left)
 }
 
 function times(n: number): string {
