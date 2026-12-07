@@ -429,14 +429,14 @@ isOneToOne: false
                   ]
                 },"heartbeat": {
                   Row: {
-                    "id": boolean,"last_error": string | null,"last_error_at": string | null,"last_error_step": number | null,"last_run_at": string | null
+                    "id": boolean,"last_error": string | null,"last_error_at": string | null,"last_error_step": number | null,"last_ok_at": string | null,"last_run_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: boolean,"last_error"?: string | null,"last_error_at"?: string | null,"last_error_step"?: number | null,"last_run_at"?: string | null
+                    "id"?: boolean,"last_error"?: string | null,"last_error_at"?: string | null,"last_error_step"?: number | null,"last_ok_at"?: string | null,"last_run_at"?: string | null
                   }
                   Update: {
-                    "id"?: boolean,"last_error"?: string | null,"last_error_at"?: string | null,"last_error_step"?: number | null,"last_run_at"?: string | null
+                    "id"?: boolean,"last_error"?: string | null,"last_error_at"?: string | null,"last_error_step"?: number | null,"last_ok_at"?: string | null,"last_run_at"?: string | null
                   }
                   Relationships: [
                     
