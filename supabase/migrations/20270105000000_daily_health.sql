@@ -58,7 +58,34 @@ as $$
     greatest(coalesce(p_max, 300), 1));
 $$;
 
--- 4. The daily report. Failures (the job fails): the tick has not finished cleanly for over 10
+-- 4. Auth emails sent in the 24 hours up to p_now, from the Auth service's audit log (the actions
+--    that send a confirmation, recovery/magic-link, invite or reauthentication email). Raises when the
+--    table is unreadable; daily_health turns that into a warning. Blind spot: a project that stops
+--    writing the audit log to the database reads 0 here.
+create or replace function private.auth_email_sends_24h(p_now timestamptz)
+returns integer
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  execute $q$
+    select count(*)::integer
+    from auth.audit_log_entries a
+    where a.created_at > $1 - interval '24 hours'
+      and a.created_at <= $1
+      and (a.payload ->> 'action') in ('user_confirmation_requested', 'user_recovery_requested',
+                                       'user_invited', 'user_reauthenticate_requested',
+                                       'user_repeated_signup')
+  $q$ into v_count using p_now;
+  return v_count;
+end;
+$$;
+
+-- 5. The daily report. Failures (the job fails): the tick has not finished cleanly for over 10
 --    minutes (or never), or the pg_cron job `proofy-tick` is missing or inactive. Warnings (job
 --    stays green): storage deletions stuck after 10 attempts (7.1; an object row that is stuck
 --    also blocks its account's Auth-user delete, 7.2), push rows unsent for over 1 hour (6.3),
@@ -84,6 +111,9 @@ declare
   v_warnings text[] := '{}';
 begin
   select * into v_hb from public.heartbeat h where h.id;
+  if not found then
+    v_failures := v_failures || 'The heartbeat row is missing (the tick recreates it on its next run).'::text;
+  end if;
 
   select case when j.active then 'active' else 'inactive' end
   into v_job
@@ -92,7 +122,9 @@ begin
   v_job := coalesce(v_job, 'missing');
 
   v_ok_age := p_now - v_hb.last_ok_at;
-  if v_hb.last_ok_at is null then
+  if v_hb.id is null then
+    null;
+  elsif v_hb.last_ok_at is null then
     v_failures := v_failures || 'The tick has never finished cleanly (heartbeat last_ok_at is empty).'::text;
   elsif v_ok_age > interval '10 minutes' then
     v_failures := v_failures || pg_catalog.format(
@@ -110,7 +142,7 @@ begin
   from private.storage_deletions d
   where d.done_at is null and d.attempts >= 10;
 
-  select coalesce(pg_catalog.jsonb_agg(r order by r ->> 'queued_at'), '[]'::jsonb)
+  select coalesce(pg_catalog.jsonb_agg(r order by r ->> 'queued_at', r ->> 'id'), '[]'::jsonb)
   into v_stuck_rows
   from (
     select pg_catalog.jsonb_build_object(
@@ -145,18 +177,10 @@ begin
     v_warnings := v_warnings || pg_catalog.format('%s push notification(s) unsent for over 1 hour.', v_unsent);
   end if;
 
-  -- auth.audit_log_entries belongs to the Auth service; read it defensively (a permission or shape
-  -- change becomes a warning, never a failed report).
+  -- The Auth count is read defensively: a permission or shape change becomes a warning, never a
+  -- failed report.
   begin
-    execute $q$
-      select count(*)::integer
-      from auth.audit_log_entries a
-      where a.created_at > $1 - interval '24 hours'
-        and a.created_at <= $1
-        and (a.payload ->> 'action') in ('user_confirmation_requested', 'user_recovery_requested',
-                                         'user_invited', 'user_reauthenticate_requested',
-                                         'user_repeated_signup')
-    $q$ into v_emails using p_now;
+    v_emails := private.auth_email_sends_24h(p_now);
   exception when others then
     v_emails := null;
     v_emails_error := private.redact_ids(sqlerrm, 120);
@@ -186,8 +210,9 @@ begin
 end;
 $$;
 
--- 5. Grants (AD-16): nothing here is a client RPC.
+-- 6. Grants (AD-16): nothing here is a client RPC.
 revoke execute on function private.tick_step_8_heartbeat(smallint, text, timestamptz)
   from public, anon, authenticated;
 revoke execute on function private.redact_ids(text, integer) from public, anon, authenticated;
+revoke execute on function private.auth_email_sends_24h(timestamptz) from public, anon, authenticated;
 revoke execute on function private.daily_health(timestamptz) from public, anon, authenticated;

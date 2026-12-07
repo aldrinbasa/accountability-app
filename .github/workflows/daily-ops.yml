@@ -1,0 +1,229 @@
+name: Daily ops
+
+# Daily health check, backup and keepalive (Story 7.4, NFR20, AD-7, AD-19). See docs/operations.md.
+#
+# Per hosted project (matrix over the GitHub environments, fail-fast off):
+#   1. keepalive: Auth health + REST root requests (Supabase Free pauses after 7 idle days)
+#   2. health: private.daily_health() over psql; the job FAILS (GitHub emails the failure) when the
+#      tick has not finished cleanly for over 10 minutes or its pg_cron job is missing/inactive, and
+#      warns on stuck storage deletions, unsent pushes and the Auth email count vs Resend's 100/day
+#   3. backup (pass or fail): supabase db dump roles + schema + data, gpg --symmetric with
+#      BACKUP_PASSPHRASE, upload-artifact for 30 days; plain dumps never leave the runner
+#   4. restore check (push and opt-in dispatch, dev only): the dump restored into a bare local stack
+#      and the pgTAP suite run against it
+#
+# Targets: prod ONLY on main for the schedule or a manual dispatch; every other ref (and the push
+# trigger, which only fires on non-main branches when these ops files change) runs dev only, and a
+# guard step fails any prod job off main. Schedules only ever run from the default branch (main).
+#
+# Secrets per environment (all optional except the three it derives from; docs/operations.md):
+#   SUPABASE_DB_URL, SUPABASE_URL, SUPABASE_ANON_KEY  direct values; when absent they are derived
+#     from SUPABASE_PROJECT_REF + SUPABASE_ACCESS_TOKEN + SUPABASE_DB_PASSWORD (already present)
+#   BACKUP_PASSPHRASE  encrypts the dumps; without it no artifact is kept (dev warns, prod fails)
+# Repository variables:
+#   DAILY_OPS_PROD_ENVIRONMENT  environment for the prod leg (default `prod`, which has a required
+#     reviewer: each daily prod run waits for an Approve click unless this names one without)
+#   ALLOW_ENCRYPTED_BACKUP_ON_PUBLIC_REPO  'true' lets the encrypted artifact be uploaded while the
+#     repository is public (artifacts of a public repo can be downloaded by any GitHub user)
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      restore_check:
+        description: Also restore the dev dump into a local stack and run pgTAP against it (dev only)
+        type: boolean
+        default: false
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/workflows/daily-ops.yml
+      - scripts/daily-ops/**
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # Same pinned CLI as ci.yml. Never `latest`.
+  SUPABASE_CLI_VERSION: 3.1.0
+
+jobs:
+  plan:
+    name: Pick targets
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+    steps:
+      - id: targets
+        env:
+          PROD_ENVIRONMENT: ${{ vars.DAILY_OPS_PROD_ENVIRONMENT || 'prod' }}
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ] &&
+            { [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; }; then
+            targets="$(jq -cn --arg p "$PROD_ENVIRONMENT" '[{name: "dev", environment: "dev"}, {name: "prod", environment: $p}]')"
+          else
+            targets='[{"name":"dev","environment":"dev"}]'
+          fi
+          echo "Targets: $targets"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  ops:
+    name: Daily ops (${{ matrix.target.name }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+    environment: ${{ matrix.target.environment }}
+    # Per target, so a prod leg waiting for an Approve click never holds back the next dev run.
+    concurrency:
+      group: daily-ops-${{ github.ref }}-${{ matrix.target.name }}
+      cancel-in-progress: false
+    env:
+      TARGET: ${{ matrix.target.name }}
+      RESTORE_CHECK: ${{ matrix.target.name == 'dev' && (github.event_name == 'push' || inputs.restore_check == true) }}
+    steps:
+      - name: Guard against prod off main
+        run: |
+          if [ "$TARGET" = "prod" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::The prod leg runs only from main (this is $GITHUB_REF)."
+            exit 1
+          fi
+          {
+            echo "OPS_DIR=$RUNNER_TEMP/ops"
+            echo "BACKUP_DIR=$RUNNER_TEMP/backup"
+            echo "RESTORE_DIR=$RUNNER_TEMP/restore"
+          } >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # A push that also carries a migration: let CI deploy it to proofy-dev first, so the health
+      # report and the restore check see this commit's schema.
+      - name: Wait for this commit's CI run (push only)
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs?event=push&per_page=20"
+          # Newest CI run for a query: "<status> <conclusion> <created_at>", or "none".
+          latest() {
+            curl -sS --max-time 30 -H "Authorization: Bearer $GH_TOKEN" "$base&$1" |
+              jq -r '[.workflow_runs[] | select(.name == "CI")] | max_by(.created_at)
+                | if . == null then "none" else "\(.status) \(.conclusion // "-") \(.created_at)" end' 2>/dev/null ||
+              echo none
+          }
+          wait_for() {
+            local query="$1" label="$2" i line
+            for i in $(seq 1 80); do
+              line="$(latest "$query")"
+              set -- $line
+              if [ "${1:-none}" = "completed" ]; then
+                echo "$label finished: $2"
+                RESULT="$2"
+                CREATED="$3"
+                return 0
+              fi
+              echo "$label is ${1:-none}; waiting ($i/80)..."
+              sleep 30
+            done
+            echo "::warning::$label did not finish within 40 minutes; checking proofy-dev as it is."
+            return 1
+          }
+          wait_for "head_sha=${GITHUB_SHA}" "CI for this commit" || exit 0
+          if [ "$RESULT" = "success" ]; then exit 0; fi
+          # A failed run here is usually the types bot: it commits regenerated types and that new
+          # commit's CI run does the dev deploy. Wait for the newest CI run on this branch too.
+          mine="$CREATED"
+          line="$(latest "branch=${GITHUB_REF_NAME}")"
+          set -- $line
+          if [ "${3:-}" \> "$mine" ]; then
+            wait_for "branch=${GITHUB_REF_NAME}" "The newest CI run on ${GITHUB_REF_NAME}" || exit 0
+          fi
+          if [ "$RESULT" != "success" ]; then
+            echo "::warning::CI ended '$RESULT'; proofy-dev may not have this commit's migrations."
+          fi
+      - uses: supabase/setup-cli@v2.1.2
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Resolve connection values
+        id: resolve
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: bash scripts/daily-ops/resolve-env.sh
+      - name: Keepalive and health check
+        id: health
+        run: bash scripts/daily-ops/health.sh "$TARGET"
+      # Pass or fail, the backup still runs (only a missing connection stops it).
+      - name: Dump the database (roles, schema, data)
+        id: dump
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: bash scripts/daily-ops/backup.sh dump "$BACKUP_DIR"
+      - name: Encrypt the dump
+        id: encrypt
+        if: ${{ !cancelled() && steps.dump.outcome == 'success' }}
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$BACKUP_PASSPHRASE" ]; then
+            msg="No BACKUP_PASSPHRASE in the ${TARGET} environment: the dump was made but is not kept (docs/operations.md)."
+            echo "- :warning: $msg" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$TARGET" = "prod" ]; then echo "::error::$msg"; exit 1; fi
+            echo "::warning::$msg"
+            echo "encrypted=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bash scripts/daily-ops/backup.sh encrypt "$BACKUP_DIR"
+          echo "encrypted=true" >> "$GITHUB_OUTPUT"
+      - name: Restore check (dev)
+        if: ${{ !cancelled() && env.RESTORE_CHECK == 'true' && steps.dump.outcome == 'success' && steps.encrypt.outcome == 'success' }}
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          ENCRYPTED: ${{ steps.encrypt.outputs.encrypted }}
+        run: |
+          if [ "$ENCRYPTED" = "true" ]; then
+            # The same path a real restore takes: decrypt the files that will be uploaded.
+            bash scripts/daily-ops/backup.sh decrypt "$BACKUP_DIR/encrypted" "$RESTORE_DIR"
+            bash scripts/daily-ops/restore-check.sh "$RESTORE_DIR"
+          else
+            bash scripts/daily-ops/restore-check.sh "$BACKUP_DIR"
+          fi
+      - name: Decide whether the encrypted backup may be uploaded
+        id: upload_ok
+        if: ${{ !cancelled() && steps.encrypt.outputs.encrypted == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_PUBLIC: ${{ vars.ALLOW_ENCRYPTED_BACKUP_ON_PUBLIC_REPO }}
+        run: |
+          private="$(curl -sS --fail --max-time 30 -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}" | jq -r '.private' || echo unknown)"
+          if [ "$private" = "true" ] || [ "$ALLOW_PUBLIC" = "true" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            msg="The repository is public (or its visibility is unknown) and ALLOW_ENCRYPTED_BACKUP_ON_PUBLIC_REPO is not 'true': the encrypted backup is not uploaded (docs/operations.md)."
+            echo "- :warning: $msg" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$TARGET" = "prod" ]; then echo "::error::$msg"; exit 1; fi
+            echo "::warning::$msg"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload the encrypted backup (30 days)
+        if: ${{ !cancelled() && steps.upload_ok.outputs.ok == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: db-backup-${{ matrix.target.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backup/encrypted/*.sql.gpg
+          retention-days: 30
+          if-no-files-found: error
+      - name: Delete every plain dump and the connection file
+        if: ${{ always() }}
+        run: |
+          rm -rf "$BACKUP_DIR" "$RESTORE_DIR" "$OPS_DIR" "$RUNNER_TEMP/restore-project" supabase/.temp
+          echo "Deleted the backup, restore and ops folders."

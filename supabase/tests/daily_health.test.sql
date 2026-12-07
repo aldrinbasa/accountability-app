@@ -7,7 +7,7 @@
 -- clean slate inside its transaction (queues, unsent pushes, audit log), so it also passes against a
 -- restored copy of real data (daily-ops restore check).
 begin;
-select plan(35);
+select plan(38);
 
 select tests.create_supabase_user('alice');
 select tests.authenticate_as('alice');
@@ -34,10 +34,11 @@ select ok(
   not exists (
     select 1
     from (values ('private.daily_health(timestamptz)'), ('private.redact_ids(text, integer)'),
+                 ('private.auth_email_sends_24h(timestamptz)'),
                  ('private.tick_step_8_heartbeat(smallint, text, timestamptz)')) f(sig)
     cross join (values ('authenticated'), ('anon'), ('public')) r(role)
     where has_function_privilege(r.role, f.sig, 'EXECUTE')),
-  'authenticated, anon and PUBLIC cannot execute the report, the redactor or step 8'
+  'authenticated, anon and PUBLIC cannot execute the report, its helpers or step 8'
 );
 select ok(
   not exists (
@@ -215,6 +216,30 @@ select is(private.daily_health('2031-04-01 12:00:00+00') -> 'warnings',
   '80 email sends: a warning');
 select is((private.daily_health('2031-04-01 12:00:00+00') -> 'failures'), '[]'::jsonb,
   'warnings never fail the report');
+
+
+-- The Auth count unreadable (a permission or shape change): a warning with the error redacted,
+-- never a failed report.
+create or replace function private.auth_email_sends_24h(p_now timestamptz)
+returns integer language plpgsql set search_path = '' as $$
+begin
+  raise exception 'permission denied for table audit_log_entries (0b9e1c4a-1f2d-4c3b-9a8e-7d6c5b4a3f21)';
+end;
+$$;
+select ok(
+  (select r ->> 'auth_emails_24h' is null
+          and r -> 'warnings' = '["Auth email count unreadable: permission denied for table audit_log_entries (<id>)"]'::jsonb
+   from (select private.daily_health('2031-04-01 12:00:00+00') as r) x),
+  'an unreadable audit log: the count is null and a redacted warning says why'
+);
+select is((private.daily_health('2031-04-01 12:00:00+00') -> 'failures'), '[]'::jsonb,
+  'and the report still does not fail');
+
+-- No heartbeat row at all: its own failure, not "never finished cleanly".
+delete from public.heartbeat;
+select is(private.daily_health('2031-04-01 12:00:00+00') -> 'failures',
+  '["The heartbeat row is missing (the tick recreates it on its next run)."]'::jsonb,
+  'a missing heartbeat row fails with its own message');
 
 select * from finish();
 rollback;
