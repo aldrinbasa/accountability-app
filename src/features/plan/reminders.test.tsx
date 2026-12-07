@@ -37,6 +37,9 @@ const TASK: TaskDetails = {
 
 beforeEach(() => toast.showToast.mockClear())
 
+// Several adds per test, each awaiting a render and a focus move: room for a loaded CI runner.
+vi.setConfig({ testTimeout: 20_000 })
+
 async function openAdd(backend = createFakeBackend(), push = createFakePush({ state: 'granted' })) {
   const user = userEvent.setup()
   const result = renderRoutes(['/today'], backend, { push })
@@ -62,11 +65,21 @@ async function addTime(
   dialog: HTMLElement,
   time: string,
 ) {
-  const reminders = field(dialog)
-  await user.click(within(reminders).getByRole('button', { name: 'Add a reminder' }))
-  const inputs = within(reminders).getAllByLabelText(/^Reminder \d+$/)
-  const input = inputs[inputs.length - 1] as HTMLInputElement
-  await waitFor(() => expect(input).toHaveFocus())
+  const count = within(field(dialog)).queryAllByLabelText(/^Reminder \d+$/).length
+  await user.click(within(field(dialog)).getByRole('button', { name: 'Add a reminder' }))
+  // Wait for the new row itself, then for the focus to land on it: both follow a render, and a
+  // node read before that render can be stale on a loaded CI runner.
+  let input: HTMLInputElement | undefined
+  await waitFor(
+    () => {
+      const inputs = within(field(dialog)).getAllByLabelText(/^Reminder \d+$/)
+      expect(inputs).toHaveLength(count + 1)
+      input = inputs[inputs.length - 1] as HTMLInputElement
+      expect(input).toHaveFocus()
+    },
+    { timeout: 5_000 },
+  )
+  if (!input) throw new Error('no new Reminder field')
   fireEvent.change(input, { target: { value: time } })
   return input
 }

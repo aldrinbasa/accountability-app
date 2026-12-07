@@ -4,6 +4,32 @@ import userEvent from '@testing-library/user-event'
 import { Sheet } from '@/ui/sheet'
 import { runAfterSheetClose } from '@/ui/sheet-history'
 
+/**
+ * jsdom delivers the popstate of `history.back()` on a timer, which a loaded CI runner can delay past
+ * the module's 500 ms fallback. This stand-in pops the sheet's entry on the next microtask (state
+ * restored and popstate together, after back() returns), so the tests check sheet-history's own logic, not jsdom timing.
+ */
+function popBackPromptly() {
+  const stack: unknown[] = []
+  const push = window.history.pushState.bind(window.history)
+  vi.spyOn(window.history, 'pushState').mockImplementation((state, unused, url) => {
+    stack.push(window.history.state)
+    push(state, unused, url)
+  })
+  vi.spyOn(window.history, 'back').mockImplementation(() => {
+    // Like a browser: back() returns first; the state changes together with the popstate.
+    const previous = stack.pop() ?? null
+    queueMicrotask(() => {
+      window.history.replaceState(previous, '')
+      window.dispatchEvent(new PopStateEvent('popstate', { state: previous }))
+    })
+  })
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 function dragHandle(): Element {
   const handle = document.querySelector('[data-sheet-drag]')
   if (!handle) throw new Error('no drag handle')
@@ -132,6 +158,7 @@ describe('Sheet', () => {
   })
 
   it('drops its history entry after closing', async () => {
+    popBackPromptly()
     const user = userEvent.setup()
     render(<Harness />)
     await user.click(screen.getByRole('button', { name: 'open' }))
@@ -143,6 +170,7 @@ describe('Sheet', () => {
   })
 
   it("runAfterSheetClose waits until the closed sheet's history entry is gone", async () => {
+    popBackPromptly()
     const user = userEvent.setup()
     const onPicked = vi.fn()
     render(<PickHarness onPicked={onPicked} />)
