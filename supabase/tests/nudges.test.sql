@@ -13,6 +13,9 @@
 -- week D = Mon 16 Nov. March 2026: London springs forward on Sun 29 Mar (GMT -> BST).
 begin;
 select plan(49);
+-- Rows that existed before this file (a restored copy of real data, daily-ops restore check) stay out
+-- of the global counts below.
+create temp table pre_groups as select id from public.groups;
 
 select tests.create_supabase_user('alice');
 select tests.create_supabase_user('bob');
@@ -280,7 +283,7 @@ select is(pg_temp.nudges('a2'), 0, 'times per week, Mon: 3 needed, 7 days left: 
 
 select tests.freeze_time('2026-11-16 19:20:00+00');
 select private.tick_step_6_nudges();
-select is((select count(*)::integer from public.notifications n where n.type = 'nudge'), 2,
+select is((select count(*)::integer from public.notifications n where n.type = 'nudge' and n.group_id not in (select id from pre_groups)), 2,
   'a repeated tick queues no second row');
 
 -- ===== Tue 17 Nov =====

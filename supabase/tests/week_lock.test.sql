@@ -21,6 +21,9 @@
 begin;
 set local timezone = 'UTC';
 select plan(62);
+-- Rows that existed before this file (a restored copy of real data, daily-ops restore check) stay out
+-- of the global counts below.
+create temp table pre_groups as select id from public.groups;
 
 select tests.create_supabase_user('alice');
 select tests.create_supabase_user('bob');
@@ -508,10 +511,10 @@ select is(
 select tests.freeze_time('2026-11-19 06:05:00+00');
 select is(private.lock_due_weeks(), null::text, 're-run: clean');
 select ok(
-  (select pg_catalog.count(*) = 13 from public.week_results)
-  and (select pg_catalog.count(*) = 5 from public.group_week_results)
+  (select pg_catalog.count(*) = 13 from public.week_results where group_id not in (select id from pre_groups))
+  and (select pg_catalog.count(*) = 5 from public.group_week_results where group_id not in (select id from pre_groups))
   and (select bool_and(gw.locked_at = '2026-11-19 06:00:00+00'::timestamptz) from public.group_weeks gw
-       where gw.week_start in ('2026-11-02', '2026-11-09')),
+       where gw.week_start in ('2026-11-02', '2026-11-09') and gw.group_id not in (select id from pre_groups)),
   're-run: no new rows and locked_at unchanged'
 );
 select is(private.lock_week(current_setting('test.g1')::uuid, '2026-11-09'), false,

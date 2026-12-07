@@ -135,6 +135,9 @@ alter function private.tick() set search_path = test_overrides, pg_catalog;
 select tests.freeze_time('2027-06-01 12:00:00+00');
 -- Nothing queued before this file's own rows (other test files roll back).
 delete from private.storage_deletions;
+-- Check-ins that existed before this file (a restored copy of real data, daily-ops restore check) count
+-- as already pruned, so retention sees only this file's rows.
+update public.checkins set full_pruned_at = captured_at where full_pruned_at is null;
 
 -- A plain fixed-days commitment for a user in a group (setting names), written directly.
 create function pg_temp.add_plan(p_user text, p_group text)

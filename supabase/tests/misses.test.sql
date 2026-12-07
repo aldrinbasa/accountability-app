@@ -19,6 +19,9 @@
 begin;
 set local timezone = 'UTC';
 select plan(56);
+-- Rows that existed before this file (a restored copy of real data, daily-ops restore check) stay out
+-- of the global counts below.
+create temp table pre_groups as select id from public.groups;
 
 select tests.create_supabase_user('alice');
 select tests.create_supabase_user('bob');
@@ -294,7 +297,8 @@ select is(
 select tests.freeze_time('2026-11-16 23:00:00+00');
 select private.tick();
 select is(
-  (select count(*)::integer from public.sessions s where s.week_start = '2026-11-16' and s.miss_recorded_at is not null),
+  (select count(*)::integer from public.sessions s where s.week_start = '2026-11-16' and s.miss_recorded_at is not null
+     and s.group_id not in (select id from pre_groups)),
   0, 'before Monday''s local midnight nothing of the week is stamped'
 );
 

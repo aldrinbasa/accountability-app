@@ -17,6 +17,9 @@
 begin;
 set local timezone = 'UTC';
 select plan(54);
+-- Rows that existed before this file (a restored copy of real data, daily-ops restore check) stay out
+-- of the global counts below.
+create temp table pre_groups as select id from public.groups;
 
 select tests.create_supabase_user('alice');
 select tests.create_supabase_user('bob');
@@ -301,7 +304,8 @@ select private.close_vote(pg_temp.ch('gB1'));
 select private.close_vote(pg_temp.ch('aB1'));
 select private.close_vote(pg_temp.ch('bB1'));
 select is(
-  (select pg_catalog.string_agg(ch.status, '|' order by ch.checkin_id) from public.challenges ch),
+  (select pg_catalog.string_agg(ch.status, '|' order by ch.checkin_id) from public.challenges ch
+   where ch.group_id not in (select id from pre_groups)),
   'fake|real|fake|open|fake|fake|fake|fake',
   'fixture: bA5 Fake, bB1 Real, cA1 Fake, cB1 open, gB1, aB1, d1, e1 Fake'
 );

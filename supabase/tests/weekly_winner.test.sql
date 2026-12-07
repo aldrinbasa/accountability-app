@@ -15,6 +15,9 @@
 begin;
 set local timezone = 'UTC';
 select plan(38);
+-- Rows that existed before this file (a restored copy of real data, daily-ops restore check) stay out
+-- of the global counts below.
+create temp table pre_groups as select id from public.groups;
 
 select tests.create_supabase_user('alice');
 select tests.create_supabase_user('bob');
@@ -286,8 +289,8 @@ select is(private.lock_due_weeks(), null::text, 're-run: clean');
 select is(private.lock_week(current_setting('test.g1')::uuid, '2026-11-09'), false,
   'lock_week on the locked week returns false');
 select is(
-  (select pg_catalog.count(*)::text from public.badge_awards where badge_key = 'weekly_winner')
-  || '|' || (select pg_catalog.count(*) from public.feed_events where kind = 'weekly_winner'),
+  (select pg_catalog.count(*)::text from public.badge_awards where badge_key = 'weekly_winner' and group_id not in (select id from pre_groups))
+  || '|' || (select pg_catalog.count(*) from public.feed_events where kind = 'weekly_winner' and group_id not in (select id from pre_groups)),
   '2|1',
   're-runs write no duplicate award or event'
 );

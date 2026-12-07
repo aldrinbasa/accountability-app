@@ -70,6 +70,8 @@ if ! [ "${n_users:-x}" -ge 1 ] 2>/dev/null || ! [ "${n_groups:-x}" -ge 1 ] 2>/de
 fi
 
 # 3. The app's pgTAP suite against the restored database.
+#    Test files must not assume an empty database: global counts are scoped to the file's own groups
+#    (e.g. a `pre_groups` snapshot) or clear the rows they count inside their transaction.
 echo "Running pgTAP against the restored database..."
 status=0
 supabase test db --workdir "$work" > "$work/pgtap.log" 2>&1 || status=$?
