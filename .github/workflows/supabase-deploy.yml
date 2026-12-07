@@ -45,6 +45,8 @@ jobs:
       # the live app carries the site key (scripts/sync-auth-captcha.sh).
       AUTH_CAPTCHA_SECRET: ${{ secrets.AUTH_CAPTCHA_SECRET }}
       TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+      # Story 7.6: the Auth redirect allow-list per environment, the same values as ci.yml.
+      AUTH_REDIRECT_URLS: ${{ inputs.environment == 'prod' && 'https://proofy.aldrinbasa.online/**' || 'http://127.0.0.1:5173/**,http://localhost:5173/**,https://proofy-dev.vercel.app/**' }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/supabase-push

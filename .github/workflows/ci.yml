@@ -231,8 +231,22 @@ jobs:
       # the live app carries the site key (scripts/sync-auth-captcha.sh).
       AUTH_CAPTCHA_SECRET: ${{ secrets.AUTH_CAPTCHA_SECRET }}
       TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+      # Story 7.6: config.toml's list minus the prod origin, set through the API path prod uses
+      # (supabase-push). It differs from what config push writes, so every dev deploy proves the
+      # update really changes the hosted list before prod relies on it.
+      AUTH_REDIRECT_URLS: http://127.0.0.1:5173/**,http://localhost:5173/**,https://proofy-dev.vercel.app/**
     steps:
       - uses: actions/checkout@v5
+      # Story 7.6: the launch check (scripts/launch, Node built-ins only, no npm install).
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Launch preflight, secret names (warn)
+        continue-on-error: true
+        env:
+          # Story 7.6: only these steps see it (reported by name, and kept out of the bundle).
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: node scripts/launch/launch-check.mjs --env dev --mode warn --only secrets
       - name: Auth config + migrations + Edge Functions to proofy-dev
         uses: ./.github/actions/supabase-push
       # No prebuild: Vercel builds the source on its side, where it injects the Preview-scope env
@@ -266,6 +280,15 @@ jobs:
       # builds with its own VITE_VAPID_PUBLIC_KEY, which CI cannot see). Warning only on dev.
       - name: Check the deployed app's VAPID public key (warn)
         run: bash scripts/check-vapid-key.sh "https://$STABLE_DEV_URL" warn
+      # Story 7.6: config review, security report, live-bundle secret scan and the Storage/email
+      # baseline (docs/launch-checklist.md). Warnings only on dev; the summary lists every check.
+      - name: Launch check (warn)
+        continue-on-error: true
+        env:
+          # Story 7.6: only these steps see it (reported by name, and kept out of the bundle).
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        if: ${{ !cancelled() }}
+        run: node scripts/launch/launch-check.mjs --env dev --mode warn --site "https://$STABLE_DEV_URL"
 
   deploy-prod:
     name: Deploy production
@@ -301,8 +324,22 @@ jobs:
       # the live app carries the site key (scripts/sync-auth-captcha.sh).
       AUTH_CAPTCHA_SECRET: ${{ secrets.AUTH_CAPTCHA_SECRET }}
       TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+      # Story 7.6: prod's Auth redirect allow-list holds only the prod origin (supabase-push sets it
+      # through the Management API after the config push).
+      AUTH_REDIRECT_URLS: https://proofy.aldrinbasa.online/**
     steps:
       - uses: actions/checkout@v5
+      # Story 7.6: the launch check (scripts/launch, Node built-ins only, no npm install).
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      # Story 7.6: a missing launch secret (incl. the VAPID trio and the captcha pair) stops the
+      # deploy before anything reaches proofy-prod.
+      - name: Launch preflight, secret names (fail)
+        env:
+          # Story 7.6: only these steps see it (reported by name, and kept out of the bundle).
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: node scripts/launch/launch-check.mjs --env prod --mode fail --only secrets
       - name: Auth config + migrations + Edge Functions to proofy-prod
         uses: ./.github/actions/supabase-push
       # Vercel builds with its Production-scope env vars (VITE_SUPABASE_* for proofy-prod).
@@ -320,3 +357,13 @@ jobs:
       - name: Check the deployed app's VAPID public key (fail)
         if: ${{ !cancelled() }}
         run: bash scripts/check-vapid-key.sh "https://proofy.aldrinbasa.online" fail
+      # Story 7.6: the launch check in fail mode, after the deploy is live (flags, never blocks). Also
+      # reads the dev app's public bundle to prove the VAPID pairs differ.
+      - name: Launch check (fail)
+        env:
+          # Story 7.6: only these steps see it (reported by name, and kept out of the bundle).
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        if: ${{ !cancelled() }}
+        run: >-
+          node scripts/launch/launch-check.mjs --env prod --mode fail
+          --site "https://proofy.aldrinbasa.online" --other-site "https://$STABLE_DEV_URL"

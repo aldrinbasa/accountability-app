@@ -74,8 +74,9 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
-    // Unit and component tests only; e2e/** is Playwright's (npm run test:e2e).
-    include: ['src/**/*.test.{ts,tsx}'],
+    // Unit and component tests only (plus the Node tooling's rules, Story 7.6); e2e/** is
+    // Playwright's (npm run test:e2e).
+    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'],
     css: true,
   },
 })

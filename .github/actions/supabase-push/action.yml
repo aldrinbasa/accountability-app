@@ -7,7 +7,9 @@ description: >-
   VAPID_PRIVATE_KEY and VAPID_SUBJECT (push-send's function secrets, Story 6.3; skipped with a notice
   when absent), and AUTH_CAPTCHA_SECRET plus TURNSTILE_SITE_KEY (Story 7.3: the sign-in captcha;
   config push keeps the hosted on/off state, scripts/sync-auth-captcha.sh switches it after the app
-  deploy). Points the tick at push-send and storage-cleanup (Story 7.1) through Vault.
+  deploy). Optional AUTH_REDIRECT_URLS (Story 7.6, comma-separated): replaces the hosted redirect
+  allow-list right after the config push (prod: its own origin only), then reads it back.
+  Points the tick at push-send and storage-cleanup (Story 7.1) through Vault.
   Idempotent: with nothing pending it changes nothing.
 
 runs:
@@ -73,6 +75,35 @@ runs:
         SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED: 'true'
       run: |
         SUPABASE_AUTH_SITE_URL="$AUTH_SITE_URL" SUPABASE_AUTH_CAPTCHA_ENABLED="$CAPTCHA_ENABLED" supabase config push --yes
+    # Story 7.6: config.toml's redirect allow-list holds localhost and both origins, and config push
+    # writes it everywhere. With AUTH_REDIRECT_URLS set, the hosted list is replaced through the
+    # Management API (uri_allow_list) and read back. Prod: its own origin only. A failure warns here;
+    # the prod launch check fails the job on a wrong list.
+    - name: Set the Auth redirect allow-list (if AUTH_REDIRECT_URLS)
+      shell: bash
+      run: |
+        if [ -z "${AUTH_REDIRECT_URLS:-}" ]; then
+          echo "No AUTH_REDIRECT_URLS; the hosted list stays as config.toml has it."
+          exit 0
+        fi
+        api="https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF}/config/auth"
+        body="$(jq -n --arg l "$AUTH_REDIRECT_URLS" '{uri_allow_list: $l}')"
+        if ! curl -sS --fail --max-time 30 -o /dev/null -X PATCH \
+          -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+          -d "$body" "$api"; then
+          echo "::warning::Could not set the Auth redirect allow-list; it stays as config.toml has it."
+          exit 0
+        fi
+        # One entry per line, trimmed and sorted, so the comparison ignores order and spacing.
+        norm() { jq -Rr 'split(",") | map(gsub("^ +| +$"; "")) | map(select(. != "")) | sort | .[]'; }
+        have="$(curl -sS --fail --max-time 30 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$api" | jq -r '.uri_allow_list // ""' | norm)" || have=""
+        want="$(printf '%s' "$AUTH_REDIRECT_URLS" | norm)"
+        if [ -n "$want" ] && [ "$have" = "$want" ]; then
+          echo "Auth redirect allow-list set:"
+          echo "$want"
+        else
+          echo "::warning::The hosted Auth redirect allow-list differs from AUTH_REDIRECT_URLS after the update."
+        fi
     # CLI 3.x targets the LOCAL database by default; --remote targets the linked project.
     - name: Push migrations
       shell: bash

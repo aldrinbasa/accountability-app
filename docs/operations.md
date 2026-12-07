@@ -3,6 +3,10 @@
 How Proofy is watched, backed up and restored (Story 7.4). The workflow is
 `.github/workflows/daily-ops.yml`; the scripts are in `scripts/daily-ops/`.
 
+Before launch, and on every deploy after it, the launch check (Story 7.6) reviews the hosted config,
+the security report (`private.launch_report()`) and the live bundle; see
+[the launch checklist](launch-checklist.md).
+
 ## The daily job
 
 Runs at 06:17 UTC every day from `main` (GitHub only runs schedules from the default branch), and on
