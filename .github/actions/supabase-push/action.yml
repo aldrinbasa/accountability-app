@@ -5,7 +5,8 @@ description: >-
   AUTH_SITE_URL, AUTH_SMTP_SENDER, AUTH_SMTP_PASS, AUTH_GOOGLE_CLIENT_ID and AUTH_GOOGLE_SECRET, from
   the job env (set them from the job's GitHub environment secrets). Optional: VAPID_PUBLIC_KEY,
   VAPID_PRIVATE_KEY and VAPID_SUBJECT (push-send's function secrets, Story 6.3; skipped with a notice
-  when absent). Idempotent: with nothing pending it changes nothing.
+  when absent). Points the tick at push-send and storage-cleanup (Story 7.1) through Vault.
+  Idempotent: with nothing pending it changes nothing.
 
 runs:
   using: composite
@@ -101,4 +102,18 @@ runs:
           echo "Vault push_send_url points at this project's push-send."
         else
           echo "::warning::Could not write Vault push_send_url ($(head -c 300 "$RUNNER_TEMP/push-url.out" 2>/dev/null)). The tick will not ping push-send until it is set."
+        fi
+    # Story 7.1: the same for storage-cleanup (Vault storage_cleanup_url). A failure only warns (the
+    # ping then does nothing; photos simply stay until it is set).
+    - name: Point the tick at storage-cleanup
+      shell: bash
+      run: |
+        url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/storage-cleanup"
+        body="$(jq -n --arg q "select private.set_storage_cleanup_url('${url}')" '{query: $q}')"
+        if curl -sS --fail-with-body -o "$RUNNER_TEMP/storage-url.out" -X POST \
+          -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+          -d "$body" "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF}/database/query"; then
+          echo "Vault storage_cleanup_url points at this project's storage-cleanup."
+        else
+          echo "::warning::Could not write Vault storage_cleanup_url ($(head -c 300 "$RUNNER_TEMP/storage-url.out" 2>/dev/null)). The tick will not ping storage-cleanup until it is set."
         fi

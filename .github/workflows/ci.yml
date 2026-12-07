@@ -58,6 +58,12 @@ jobs:
         run: |
           deno check index.ts
           deno test
+      # Story 7.1: storage-cleanup (secret check, chunking, "already gone" mapping; stubbed fetch).
+      - name: Edge Function type check and tests (Deno, storage-cleanup)
+        working-directory: supabase/functions/storage-cleanup
+        run: |
+          deno check index.ts
+          deno test
       - name: Service worker was produced
         run: test -f dist/sw.js
       - name: Service worker precaches the WASM WebP encoders

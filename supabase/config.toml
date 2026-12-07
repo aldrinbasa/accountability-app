@@ -439,6 +439,10 @@ deno_version = 2
 [functions.push-send]
 verify_jwt = false
 
+# Story 7.1: the tick's pg_net ping carries the Vault secret, not a JWT.
+[functions.storage-cleanup]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
