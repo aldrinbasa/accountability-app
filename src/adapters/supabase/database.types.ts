@@ -683,6 +683,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"survey_responses": {
+                  Row: {
+                    "answer": string,"answered_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer": string,"answered_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "answer"?: string,"answered_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "survey_responses_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"titles": {
                   Row: {
                     "created_at": string,"key": string,"min_points": number,"name": string,"sort_order": number,"updated_at": string
@@ -855,6 +875,18 @@ isOneToOne: false
               "commitment_id": string
             }[]
                            },
+"answer_survey":
+{ Args: { "p_answer": string }; Returns: {
+              "answer": string,
+"answered_at": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "survey_responses"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "cast_vote":
 { Args: { "p_choice": string,"p_id": string,"p_kind": string }; Returns: {
               "cast_at": string,"vote_id": string
@@ -1065,6 +1097,11 @@ isOneToOne: false
 "set_time_zone":
 { Args: { "p_group_id"?: string,"p_time_zone": string }; Returns: {
               "pending_time_zone": string,"pending_week_start": string,"time_zone": string
+            }[]
+                           },
+"survey_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "due": boolean
             }[]
                            },
 "undo_vote":
