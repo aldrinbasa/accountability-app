@@ -9,8 +9,8 @@ name: Daily ops
 #      warns on stuck storage deletions, unsent pushes and the Auth email count vs Resend's 100/day
 #   3. backup (pass or fail): supabase db dump roles + schema + data, gpg --symmetric with
 #      BACKUP_PASSPHRASE, upload-artifact for 30 days; plain dumps never leave the runner
-#   4. restore check (push and opt-in dispatch, dev only): the dump restored into a bare local stack
-#      and the pgTAP suite run against it
+#   4. restore check (push and opt-in dispatch, dev only): the rows loaded into a local stack built
+#      from this checkout's migrations, and the pgTAP suite run against it
 #
 # Targets: prod ONLY on main for the schedule or a manual dispatch; every other ref (and the push
 # trigger, which only fires on non-main branches when these ops files change) runs dev only, and a
@@ -32,7 +32,7 @@ on:
   workflow_dispatch:
     inputs:
       restore_check:
-        description: Also restore the dev dump into a local stack and run pgTAP against it (dev only)
+        description: Also load the dev dump into a local stack and run pgTAP against it (dev only)
         type: boolean
         default: false
   push:

@@ -29,8 +29,8 @@ proofy-prod, one matrix job each, one failing never stops the other):
    `db-backup-<env>-<run id>-<attempt>` kept for **30 days**. Plain dumps never leave the runner and are
    deleted at the end of the job. **Photos are not backed up** (accepted risk, AD-19).
 4. **Restore check** (dev only): on a push that changes the ops files, or a manual run with "Also
-   restore" ticked. The dump is restored into a bare local Supabase stack on the runner exactly as
-   below, and the pgTAP suite runs against it.
+   restore" ticked. The dump is restored into a local Supabase stack on the runner exactly as below
+   (`scripts/daily-ops/restore-check.sh`), and the pgTAP suite runs against it.
 
 Prod is only touched from `main`. On any other branch the job runs dev only, and a guard step fails a
 prod job that is not on `main`.
@@ -70,63 +70,47 @@ Needs Docker, the Supabase CLI (3.1.0), `psql` and `gpg`.
    for f in roles schema data; do gpg --output "$f.sql" --decrypt "enc/$f.sql.gpg"; done
    ```
 
-3. **Into a local stack (to inspect or test):** start a bare stack. It must not apply the app's
-   migrations (the schema dump brings everything) or create the config buckets (the data dump brings
-   them). From the repo root:
+Why the migrations and not `schema.sql`: `supabase db dump` leaves out the Supabase-managed schemas,
+so the schema dump misses the app's Storage policies, and its objects would pick up the target's
+default privileges instead of the security baseline's. The migrations rebuild all of that exactly; the
+backup brings the rows. Use the migrations of the commit that was deployed when the backup was taken
+(dev: the epic branch at that time; prod: `main`). `schema.sql` stays in the backup as a reference.
+
+3. **Into a local stack (to inspect or test).** From the repo root, at the right commit:
 
    ```bash
-   mkdir -p ~/proofy-restore/project/supabase/migrations
-   awk '/^\[storage\.buckets\./{s=1;next} /^\[/{s=0} !s' supabase/config.toml > ~/proofy-restore/project/supabase/config.toml
-   cp -R supabase/tests ~/proofy-restore/project/supabase/tests
-   cp -R supabase/templates supabase/functions ~/proofy-restore/project/supabase/
-   # match the hosted Auth/Storage/Postgres versions (the data dump fits the hosted Auth schema):
+   mkdir -p ~/proofy-restore/project
+   cp -R supabase ~/proofy-restore/project/supabase
+   rm -rf ~/proofy-restore/project/supabase/.temp
+   # match the hosted Auth/Storage/Postgres versions (the rows fit the hosted Auth schema):
    supabase link --workdir ~/proofy-restore/project --project-ref <ref the dump came from>
-   supabase start --workdir ~/proofy-restore/project \
-     -x realtime,imgproxy,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
+   supabase start --workdir ~/proofy-restore/project
    ```
 
-   (The same services the daily restore check starts; drop `-x ...` to get Studio and the API too.)
-
-4. Load roles, schema and data in one transaction:
+4. Load the rows (one transaction, triggers off; it empties every table the dump fills first, skips
+   Vault, and prints only counts and errors):
 
    ```bash
-   cd ~/proofy-restore
-   psql --single-transaction --variable ON_ERROR_STOP=1 \
-     --file roles.sql --file schema.sql \
-     --command 'SET session_replication_role = replica' \
-     --file data.sql \
-     --dbname postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres
+   bash scripts/daily-ops/load-data.sh ~/proofy-restore postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres
    ```
 
-   (`supabase_admin`, the local superuser: the data includes rows in tables the Storage and Auth
-   services own, which `postgres` cannot write.)
+   (`supabase_admin` is the local superuser: some rows go into tables the Storage and Auth services
+   own, which `postgres` cannot write.)
 
-5. The tick's pg_cron job is not in the dump. Schedule it again:
-
-   ```bash
-   psql postgresql://postgres:postgres@127.0.0.1:54322/postgres \
-     -c "select cron.schedule('proofy-tick', '* * * * *', 'select private.tick()') where not exists (select 1 from cron.job where jobname = 'proofy-tick')"
-   ```
-
-6. Check: `supabase test db --workdir ~/proofy-restore/project` (the pgTAP suite passes), then
+5. Check: `supabase test db --workdir ~/proofy-restore/project` (the pgTAP suite passes), then
    `supabase stop --workdir ~/proofy-restore/project --no-backup`.
-7. **Into a hosted project** (disaster recovery): create a new Supabase project, then run step 4 with
-   `--dbname` set to its session-mode connection string (Dashboard > Connect), and step 5. Then:
-   - **Vault.** The restored `vault.secrets` rows were encrypted with the old project's key and cannot
-     be read. Delete them (`delete from vault.secrets where name in ('push_send_secret', 'push_send_url',
-     'storage_cleanup_secret', 'storage_cleanup_url');`) and re-run the `do $$ ... $$` blocks that create
-     `push_send_secret` (`20261226000000_push_send.sql`) and `storage_cleanup_secret`
-     (`20270102000000_storage_cleanup.sql`).
-   - **Migration history.** If `select count(*) from supabase_migrations.schema_migrations` is 0 (the
-     dump did not carry it), mark every migration applied before any deploy, or the deploy re-runs them
-     on the restored schema: `supabase migration repair --status applied <version> ...` with every
-     version in `supabase/migrations`.
-   - Point the GitHub environment secrets (`SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, auth and
-     VAPID secrets) at the new project and run the Supabase Deploy workflow. It pushes the auth config,
-     the Edge Functions and their secrets, and writes `push_send_url` and `storage_cleanup_url` again.
+6. **Into a hosted project** (disaster recovery):
+   - Create a new Supabase project. Point the GitHub environment secrets (`SUPABASE_PROJECT_REF`,
+     `SUPABASE_DB_PASSWORD`, auth and VAPID secrets) at it and run the Supabase Deploy workflow: it
+     applies the migrations (which also generate fresh Vault secrets and schedule the tick), pushes the
+     auth config, the Edge Functions and their secrets, and points the tick at them.
+   - Load the rows with step 4, using the new project's session-mode connection string (Dashboard >
+     Connect) instead of the local one. If a Storage- or Auth-owned table refuses the write as
+     `postgres`, ask Supabase support to run that part, or skip that table's block if it can be
+     rebuilt (Vault is skipped on purpose: its rows only decrypt in the old project).
    - Point the app's `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` (Vercel) at it.
    - Photos are gone (not backed up); the app shows them as it does any missing photo.
-8. Delete the plain `.sql` files when done: they hold everyone's data.
+7. Delete the plain `.sql` files when done: they hold everyone's data.
 
 ## When the job fails or warns
 
@@ -134,8 +118,8 @@ Needs Docker, the Supabase CLI (3.1.0), `psql` and `gpg`.
   2 time zones, 3 votes, 4 misses, 5 lock, 6 reminders and nudges, 7 retention). Look at the step's
   function in the latest migration that defines it; a failing step never stops the others, and only the
   lock step waits for steps 1-4.
-- **pg_cron job missing or inactive.** Re-run the schedule line in step 5 above on the project (SQL
-  editor), or `select cron.alter_job((select jobid from cron.job where jobname = 'proofy-tick'), active := true)`.
+- **pg_cron job missing or inactive.** Run `select cron.schedule('proofy-tick', '* * * * *', 'select private.tick()')`
+  on the project (SQL editor), or `select cron.alter_job((select jobid from cron.job where jobname = 'proofy-tick'), active := true)`.
 - **Stuck storage deletions.** `storage-cleanup` stops after 10 attempts. The summary lists each row's
   id, kind, reason and last error. A stuck `object` row of a deleted account also holds back that
   account's Auth-user delete. After fixing the cause (e.g. the Storage API was down), retry a row:
