@@ -16,7 +16,8 @@ umask 077
 redact() { sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<id>/g' | cut -c1-240; }
 
 # 1. A bare project: this repo's config.toml without the [storage.buckets.*] tables (a fresh hosted
-#    project has no buckets; the dump brings them), an empty migrations folder, the pgTAP tests.
+#    project has no buckets; the dump brings them), an empty migrations folder, the pgTAP tests, and
+#    the email templates and functions folder config.toml refers to.
 rm -rf "$work"
 mkdir -p "$work/supabase/migrations"
 awk '
@@ -25,6 +26,9 @@ awk '
   !skip { print }
 ' supabase/config.toml > "$work/supabase/config.toml"
 cp -R supabase/tests "$work/supabase/tests"
+# config.toml points at the email templates and the Edge Functions; the CLI checks those paths.
+cp -R supabase/templates "$work/supabase/templates"
+cp -R supabase/functions "$work/supabase/functions"
 
 # Stop the stack however this ends (matters when run by hand; a CI runner is thrown away anyway).
 trap 'supabase stop --workdir "$work" --no-backup > /dev/null 2>&1 || true' EXIT

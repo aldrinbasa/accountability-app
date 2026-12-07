@@ -78,6 +78,7 @@ Needs Docker, the Supabase CLI (3.1.0), `psql` and `gpg`.
    mkdir -p ~/proofy-restore/project/supabase/migrations
    awk '/^\[storage\.buckets\./{s=1;next} /^\[/{s=0} !s' supabase/config.toml > ~/proofy-restore/project/supabase/config.toml
    cp -R supabase/tests ~/proofy-restore/project/supabase/tests
+   cp -R supabase/templates supabase/functions ~/proofy-restore/project/supabase/
    supabase start --workdir ~/proofy-restore/project      -x realtime,imgproxy,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
    ```
 
