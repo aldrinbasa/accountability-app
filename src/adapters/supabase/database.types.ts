@@ -77,14 +77,14 @@ isOneToOne: false
                   ]
                 },"challenges": {
                   Row: {
-                    "cancel_reason": string | null,"cancelled_by": string | null,"challenger_id": string,"checkin_id": string,"closed_at": string | null,"closes_at": string,"created_at": string,"early_close_at": string | null,"fake_count": number | null,"group_id": string,"id": string,"opened_at": string,"real_count": number | null,"status": string,"subject_user_id": string,"updated_at": string
+                    "cancel_reason": string | null,"cancelled_by": string | null,"challenger_id": string | null,"checkin_id": string,"closed_at": string | null,"closes_at": string,"created_at": string,"early_close_at": string | null,"fake_count": number | null,"group_id": string,"id": string,"opened_at": string,"real_count": number | null,"status": string,"subject_user_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cancel_reason"?: string | null,"cancelled_by"?: string | null,"challenger_id": string,"checkin_id": string,"closed_at"?: string | null,"closes_at": string,"created_at"?: string,"early_close_at"?: string | null,"fake_count"?: number | null,"group_id": string,"id"?: string,"opened_at": string,"real_count"?: number | null,"status"?: string,"subject_user_id": string,"updated_at"?: string
+                    "cancel_reason"?: string | null,"cancelled_by"?: string | null,"challenger_id"?: string | null,"checkin_id": string,"closed_at"?: string | null,"closes_at": string,"created_at"?: string,"early_close_at"?: string | null,"fake_count"?: number | null,"group_id": string,"id"?: string,"opened_at": string,"real_count"?: number | null,"status"?: string,"subject_user_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "cancel_reason"?: string | null,"cancelled_by"?: string | null,"challenger_id"?: string,"checkin_id"?: string,"closed_at"?: string | null,"closes_at"?: string,"created_at"?: string,"early_close_at"?: string | null,"fake_count"?: number | null,"group_id"?: string,"id"?: string,"opened_at"?: string,"real_count"?: number | null,"status"?: string,"subject_user_id"?: string,"updated_at"?: string
+                    "cancel_reason"?: string | null,"cancelled_by"?: string | null,"challenger_id"?: string | null,"checkin_id"?: string,"closed_at"?: string | null,"closes_at"?: string,"created_at"?: string,"early_close_at"?: string | null,"fake_count"?: number | null,"group_id"?: string,"id"?: string,"opened_at"?: string,"real_count"?: number | null,"status"?: string,"subject_user_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -305,14 +305,14 @@ isOneToOne: false
                   ]
                 },"group_activities": {
                   Row: {
-                    "created_at": string,"created_by": string,"custom_name": string | null,"group_id": string,"id": string,"preset_key": string | null,"schedule_type": string | null,"updated_at": string
+                    "created_at": string,"created_by": string | null,"custom_name": string | null,"group_id": string,"id": string,"preset_key": string | null,"schedule_type": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by": string,"custom_name"?: string | null,"group_id": string,"id"?: string,"preset_key"?: string | null,"schedule_type"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"custom_name"?: string | null,"group_id": string,"id"?: string,"preset_key"?: string | null,"schedule_type"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"custom_name"?: string | null,"group_id"?: string,"id"?: string,"preset_key"?: string | null,"schedule_type"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"custom_name"?: string | null,"group_id"?: string,"id"?: string,"preset_key"?: string | null,"schedule_type"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -337,14 +337,14 @@ isOneToOne: false
                   ]
                 },"group_goals": {
                   Row: {
-                    "created_at": string,"created_by": string,"effective_week_start": string,"group_id": string,"id": string,"period": string,"target_pct": number,"updated_at": string
+                    "created_at": string,"created_by": string | null,"effective_week_start": string,"group_id": string,"id": string,"period": string,"target_pct": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by": string,"effective_week_start": string,"group_id": string,"id"?: string,"period": string,"target_pct": number,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"effective_week_start": string,"group_id": string,"id"?: string,"period": string,"target_pct": number,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"effective_week_start"?: string,"group_id"?: string,"id"?: string,"period"?: string,"target_pct"?: number,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"effective_week_start"?: string,"group_id"?: string,"id"?: string,"period"?: string,"target_pct"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -469,14 +469,14 @@ isOneToOne: false
                   ]
                 },"memberships": {
                   Row: {
-                    "created_at": string,"end_reason": string | null,"ended_at": string | null,"group_id": string,"id": string,"joined_at": string,"role": string,"updated_at": string,"user_id": string
+                    "created_at": string,"end_reason": string | null,"ended_at": string | null,"group_id": string,"id": string,"joined_at": string,"role": string,"updated_at": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"end_reason"?: string | null,"ended_at"?: string | null,"group_id": string,"id"?: string,"joined_at"?: string,"role": string,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"end_reason"?: string | null,"ended_at"?: string | null,"group_id": string,"id"?: string,"joined_at"?: string,"role": string,"updated_at"?: string,"user_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"end_reason"?: string | null,"ended_at"?: string | null,"group_id"?: string,"id"?: string,"joined_at"?: string,"role"?: string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"end_reason"?: string | null,"ended_at"?: string | null,"group_id"?: string,"id"?: string,"joined_at"?: string,"role"?: string,"updated_at"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -541,14 +541,14 @@ isOneToOne: false
                   ]
                 },"overturns": {
                   Row: {
-                    "admin_id": string,"challenge_id": string,"created_at": string,"group_id": string,"id": string,"updated_at": string
+                    "admin_id": string | null,"challenge_id": string,"created_at": string,"group_id": string,"id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "admin_id": string,"challenge_id": string,"created_at"?: string,"group_id": string,"id"?: string,"updated_at"?: string
+                    "admin_id"?: string | null,"challenge_id": string,"created_at"?: string,"group_id": string,"id"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "admin_id"?: string,"challenge_id"?: string,"created_at"?: string,"group_id"?: string,"id"?: string,"updated_at"?: string
+                    "admin_id"?: string | null,"challenge_id"?: string,"created_at"?: string,"group_id"?: string,"id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -737,14 +737,14 @@ isOneToOne: false
                   ]
                 },"week_commitment_results": {
                   Row: {
-                    "commitment_id": string,"created_at": string,"done": number,"frozen": number,"group_id": string,"id": string,"membership_id": string,"planned": number,"streak_after": number | null,"target_met": boolean,"updated_at": string,"week_start": string
+                    "commitment_id": string | null,"created_at": string,"done": number,"frozen": number,"group_id": string,"id": string,"membership_id": string,"planned": number,"streak_after": number | null,"target_met": boolean,"updated_at": string,"week_start": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "commitment_id": string,"created_at"?: string,"done": number,"frozen": number,"group_id": string,"id"?: string,"membership_id": string,"planned": number,"streak_after"?: number | null,"target_met": boolean,"updated_at"?: string,"week_start": string
+                    "commitment_id"?: string | null,"created_at"?: string,"done": number,"frozen": number,"group_id": string,"id"?: string,"membership_id": string,"planned": number,"streak_after"?: number | null,"target_met": boolean,"updated_at"?: string,"week_start": string
                   }
                   Update: {
-                    "commitment_id"?: string,"created_at"?: string,"done"?: number,"frozen"?: number,"group_id"?: string,"id"?: string,"membership_id"?: string,"planned"?: number,"streak_after"?: number | null,"target_met"?: boolean,"updated_at"?: string,"week_start"?: string
+                    "commitment_id"?: string | null,"created_at"?: string,"done"?: number,"frozen"?: number,"group_id"?: string,"id"?: string,"membership_id"?: string,"planned"?: number,"streak_after"?: number | null,"target_met"?: boolean,"updated_at"?: string,"week_start"?: string
                   }
                   Relationships: [
                     {
@@ -812,7 +812,7 @@ isOneToOne: false
                   ]
                 },"group_activity_options": {
                   Row: {
-                    "created_by": string,"custom_name": string | null,"group_id": string,"id": string,"locked_schedule_type": string | null,"preset_key": string | null
+                    "created_by": string | null,"custom_name": string | null,"group_id": string,"id": string,"locked_schedule_type": string | null,"preset_key": string | null
                   }
                   ComputedFields: never
                   Insert: {
@@ -872,6 +872,9 @@ isOneToOne: false
 { Args: { "p_group_id": string,"p_new"?: boolean }; Returns: {
               "code": string,"expires_at": string
             }[]
+                           },
+"delete_account":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "delete_task":
 { Args: { "p_commitment_id": string }; Returns: undefined
