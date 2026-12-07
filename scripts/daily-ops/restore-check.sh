@@ -49,8 +49,8 @@ fi
 echo "Starting a bare local Supabase stack..."
 if ! supabase start --workdir "$work" \
   -x realtime,imgproxy,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor > "$work/start.log" 2>&1; then
-  echo "::error::supabase start failed. Last lines:"
-  tail -n 20 "$work/start.log" | redact
+  echo "::error::supabase start failed:"
+  grep -vE 'Pull complete|Pulling|Waiting|Downloading|Extracting|Verifying|Digest:|Status:|Already exists|^public\.ecr' "$work/start.log" | tail -n 25 | redact
   exit 1
 fi
 
