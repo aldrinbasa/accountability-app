@@ -138,6 +138,8 @@ delete from private.storage_deletions;
 -- Check-ins that existed before this file (a restored copy of real data, daily-ops restore check) count
 -- as already pruned, so retention sees only this file's rows.
 update public.checkins set full_pruned_at = captured_at where full_pruned_at is null;
+-- Their Storage objects count as brand new, so the orphan sweep sees only this file's objects.
+update storage.objects set created_at = '2027-06-01 12:00:00+00' where bucket_id in ('checkins', 'avatars');
 
 -- A plain fixed-days commitment for a user in a group (setting names), written directly.
 create function pg_temp.add_plan(p_user text, p_group text)

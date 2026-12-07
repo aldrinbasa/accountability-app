@@ -79,10 +79,11 @@ backup brings the rows. Use the migrations of the commit that was deployed when 
 3. **Into a local stack (to inspect or test).** From the repo root, at the right commit:
 
    ```bash
-   mkdir -p ~/proofy-restore/project
+   rm -rf ~/proofy-restore/project && mkdir -p ~/proofy-restore/project
    cp -R supabase ~/proofy-restore/project/supabase
    rm -rf ~/proofy-restore/project/supabase/.temp
-   # match the hosted Auth/Storage/Postgres versions (the rows fit the hosted Auth schema):
+   # optional, needs `supabase login`; leave the password prompt blank. It pins the hosted
+   # Auth/Storage/Postgres versions (the rows fit the hosted Auth schema). Skip it if that project is gone.
    supabase link --workdir ~/proofy-restore/project --project-ref <ref the dump came from>
    supabase start --workdir ~/proofy-restore/project
    ```

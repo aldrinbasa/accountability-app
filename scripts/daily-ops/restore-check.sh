@@ -31,11 +31,12 @@ trap 'supabase stop --workdir "$work" --no-backup > /dev/null 2>&1 || true' EXIT
 
 # Match the hosted service versions (Auth, Storage, Postgres): the data dump fits the hosted Auth
 # schema, which can be newer than the CLI's default images. `supabase link` records them in
-# supabase/.temp, and `supabase start` then uses them. Optional (env SUPABASE_PROJECT_REF,
-# SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD); without it the CLI defaults are used.
+# supabase/.temp (from the Management API), and `supabase start` then uses them. No database
+# password, so the link never connects to the hosted database. Optional (env SUPABASE_PROJECT_REF,
+# SUPABASE_ACCESS_TOKEN); without it the CLI's default service versions are used.
 if [ -n "${SUPABASE_PROJECT_REF:-}" ] && [ -n "${SUPABASE_ACCESS_TOKEN:-}" ]; then
-  if supabase link --workdir "$work" --project-ref "$SUPABASE_PROJECT_REF" \
-    ${SUPABASE_DB_PASSWORD:+--password "$SUPABASE_DB_PASSWORD"} > "$work/link.log" 2>&1; then
+  if env -u SUPABASE_DB_PASSWORD supabase link --workdir "$work" --project-ref "$SUPABASE_PROJECT_REF" \
+    < /dev/null > "$work/link.log" 2>&1; then
     echo "Local service versions pinned to the hosted project's."
   else
     echo "::warning::supabase link failed; the local stack uses the CLI's default service versions."

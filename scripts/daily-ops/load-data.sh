@@ -60,7 +60,8 @@ if ! psql -X -q --single-transaction -v ON_ERROR_STOP=1 \
   --command "TRUNCATE $truncate_list CASCADE" \
   --file "$work/data.sql" --dbname "$db" > /dev/null 2> "$work/load.err"; then
   echo "::error::Loading the data failed:"
-  grep -E 'ERROR' "$work/load.err" | head -n 10 | redact
+  # Only psql's own ERROR lines, cut before any quoted value (DETAIL/CONTEXT lines can hold rows).
+  grep -E '^psql:[^ ]+: ERROR: ' "$work/load.err" | sed -E 's/: ".*$/: "..."/' | head -n 10 | redact
   exit 1
 fi
 echo "Data loaded."
