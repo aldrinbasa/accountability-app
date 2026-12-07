@@ -33,6 +33,11 @@ export interface SheetProps {
    * element focused when the sheet opened.
    */
   returnFocusTo?: () => HTMLElement | null
+  /**
+   * Where focus starts: `content` (default) is `[data-autofocus]` or the first content control;
+   * `title` is the sheet's heading, for a sheet that opens by itself (Story 7.5's survey).
+   */
+  initialFocus?: 'content' | 'title'
   className?: string
 }
 
@@ -50,11 +55,13 @@ export function Sheet({
   description,
   dirty = false,
   returnFocusTo,
+  initialFocus = 'content',
   className,
 }: SheetProps) {
   const [confirming, setConfirming] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const keepRef = useRef<HTMLButtonElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const dragStartY = useRef<number | null>(null)
@@ -175,6 +182,10 @@ export function Sheet({
             event.preventDefault()
             // No Dialog.Trigger here, so remember the opener ourselves to return focus to it.
             returnFocusRef.current = document.activeElement as HTMLElement | null
+            if (initialFocus === 'title' && titleRef.current) {
+              titleRef.current.focus()
+              return
+            }
             const target =
               bodyRef.current?.querySelector<HTMLElement>('[data-autofocus]') ??
               bodyRef.current?.querySelector<HTMLElement>(FOCUSABLE)
@@ -203,7 +214,13 @@ export function Sheet({
           >
             <div aria-hidden="true" className="mx-auto h-[5px] w-[44px] rounded-full bg-muted" />
             <div className="mt-2 mb-3 flex items-center justify-between gap-3">
-              <Dialog.Title className="min-w-0 flex-1 type-headline">{title}</Dialog.Title>
+              <Dialog.Title
+                ref={titleRef}
+                tabIndex={initialFocus === 'title' ? -1 : undefined}
+                className="min-w-0 flex-1 type-headline"
+              >
+                {title}
+              </Dialog.Title>
               <IconButton icon={X} label="Close" onClick={requestClose} />
             </div>
           </div>

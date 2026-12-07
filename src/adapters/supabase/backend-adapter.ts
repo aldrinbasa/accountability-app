@@ -70,6 +70,7 @@ import { notificationPrefsAdapter } from '@/adapters/supabase/notification-prefs
 import { overturnAdapter } from '@/adapters/supabase/overturns'
 import { planAdapter } from '@/adapters/supabase/plan'
 import { pushSubscriptionAdapter } from '@/adapters/supabase/push-subscriptions'
+import { surveyAdapter } from '@/adapters/supabase/survey'
 import { voteAdapter } from '@/adapters/supabase/votes'
 import { toBackendError } from '@/adapters/supabase/rpc-error'
 
@@ -1017,6 +1018,7 @@ export const supabaseBackendAdapter: BackendPort = {
   ...notificationAdapter,
   ...reminderAdapter,
   ...notificationPrefsAdapter,
+  ...surveyAdapter,
   ...planAdapter,
   ...challengeAdapter,
   ...overturnAdapter,

@@ -35,6 +35,7 @@ import type {
 } from '@/domain/plan'
 import type { NotificationPrefType, NotificationPrefs } from '@/domain/notification-prefs'
 import type { AppNotification, NotificationCursor } from '@/domain/notifications'
+import type { SurveyAnswer, SurveyStatus } from '@/domain/survey'
 import type { Profile } from '@/domain/profile'
 import type { MyReminder } from '@/domain/reminders'
 import type { PushDeviceSubscription } from '@/domain/push'
@@ -254,6 +255,18 @@ export interface BackendPort {
    * group). Resolves with the saved value. Rejects with `invalid_type`.
    */
   setNotificationPref(type: NotificationPrefType, enabled: boolean): Promise<boolean>
+
+  /**
+   * Story 7.5 `survey_status`: whether the caller's 8-week survey is due (their earliest membership,
+   * current or ended, started 56 or more days ago and they have no answer yet).
+   */
+  getSurveyStatus(): Promise<SurveyStatus>
+  /**
+   * Story 7.5 `answer_survey`: stores the caller's answer once (`dismissed` for any dismissal).
+   * Resolves with the stored answer, which a repeat call never changes. Rejects with
+   * `invalid_answer` or `profile_required`.
+   */
+  answerSurvey(answer: SurveyAnswer): Promise<SurveyAnswer>
 
   /**
    * `get_checkin_targets`: what the camera's picker lists for the member in a group, due today first,

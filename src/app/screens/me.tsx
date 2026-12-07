@@ -11,6 +11,7 @@ import { EmptyState } from '@/ui/empty-state'
 import { useFocusedGroup } from '@/features/group/use-focused-group'
 import { MyGroupsList } from '@/features/me/my-groups-list'
 import { pushedFromMeState } from '@/features/me/pushed-from-me'
+import { SurveyPrompt } from '@/features/me/survey-sheet'
 import { ProfileBody, ProfileHeader, ProfileSkeleton } from '@/features/profile/profile-view'
 
 /**
@@ -18,7 +19,8 @@ import { ProfileBody, ProfileHeader, ProfileSkeleton } from '@/features/profile/
  * points, the 15-seal badge grid, streak per commitment), My groups, My plan (the focused group's,
  * Story 2.6) and Settings. With no cached profile a skeleton shows after 300 ms; without a group
  * only the name shows. With no cached groups and no answer (offline), the "Can't reach Proofy right
- * now." Empty state with Try again takes the groups' place (Story 3.3).
+ * now." Empty state with Try again takes the groups' place (Story 3.3). The 8-week survey Sheet
+ * opens here once when it is due (Story 7.5).
  */
 export function MeScreen() {
   const { search, state } = useLocation()
@@ -74,6 +76,7 @@ export function MeScreen() {
           </Link>
         </li>
       </ul>
+      <SurveyPrompt />
     </Screen>
   )
 }

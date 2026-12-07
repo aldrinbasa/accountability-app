@@ -62,6 +62,8 @@ export const ERROR_COPY = {
   rate_limited: '10 reminders is the max for one habit.',
   // Story 6.8 (notification settings).
   invalid_type: "That kind of notification can't be switched off here.",
+  // Story 7.5 (survey). The Sheet only sends its own answers; a stale client gets this copy.
+  invalid_answer: "That answer isn't one of the options.",
 } as const
 
 export type RpcErrorCode = keyof typeof ERROR_COPY

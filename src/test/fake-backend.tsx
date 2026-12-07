@@ -37,6 +37,7 @@ import {
   type NotificationPrefs,
 } from '@/domain/notification-prefs'
 import type { Profile } from '@/domain/profile'
+import { isSurveyAnswer, type SurveyAnswer } from '@/domain/survey'
 import type { TimeZoneState } from '@/domain/time-zones'
 import type { TodayItem, TodaySummary } from '@/domain/today'
 import type { WinnerWeek } from '@/domain/winner'
@@ -427,6 +428,8 @@ export function createFakeBackend(
     reminders?: MyReminder[]
     /** The member's notification prefs (Story 6.8); default every type on. `setNotificationPref` edits them. */
     notificationPrefs?: NotificationPrefs
+    /** Story 7.5: whether the 8-week survey is due; default false. `answerSurvey` stores once. */
+    surveyDue?: boolean
   } = {},
 ): FakeBackend {
   const listeners = new Set<(user: AuthUser | null) => void>()
@@ -438,6 +441,8 @@ export function createFakeBackend(
   let reminders: MyReminder[] = [...(options.reminders ?? [])]
   let remindersMade = 0
   let notificationPrefs: NotificationPrefs = options.notificationPrefs ?? DEFAULT_NOTIFICATION_PREFS
+  let surveyAnswer: SurveyAnswer | null = null
+  const surveyDue = options.surveyDue ?? false
   const members: Record<string, GroupMember[]> = options.members ?? {
     [TEST_GROUP.id]: TEST_MEMBERS,
   }
@@ -747,6 +752,12 @@ export function createFakeBackend(
       return today[groupId]?.summary ?? TEST_TODAY_SUMMARY
     }),
     listMyReminders: vi.fn(async () => [...reminders]),
+    getSurveyStatus: vi.fn(async () => ({ due: surveyDue && surveyAnswer === null })),
+    answerSurvey: vi.fn(async (answer: string) => {
+      if (!isSurveyAnswer(answer)) throw new BackendError('invalid_answer')
+      surveyAnswer ??= answer
+      return surveyAnswer
+    }),
     getNotificationPrefs: vi.fn(async () => ({ ...notificationPrefs })),
     setNotificationPref: vi.fn(async (type: string, enabled: boolean) => {
       if (!isNotificationPrefType(type)) throw new BackendError('invalid_type')

@@ -108,6 +108,17 @@ describe('Sheet', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
+  it('with initialFocus="title", focuses the heading instead of the first control', async () => {
+    render(
+      <Sheet open onOpenChange={() => {}} title="Asked by itself" initialFocus="title">
+        <button type="button">first</button>
+      </Sheet>,
+    )
+    const heading = await screen.findByRole('heading', { name: 'Asked by itself' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(heading).toHaveAttribute('tabindex', '-1')
+  })
+
   it('closes on Esc', async () => {
     const user = userEvent.setup()
     render(<Harness />)
