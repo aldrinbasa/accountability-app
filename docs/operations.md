@@ -95,8 +95,11 @@ Needs Docker, the Supabase CLI (3.1.0), `psql` and `gpg`.
      --file roles.sql --file schema.sql \
      --command 'SET session_replication_role = replica' \
      --file data.sql \
-     --dbname postgresql://postgres:postgres@127.0.0.1:54322/postgres
+     --dbname postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres
    ```
+
+   (`supabase_admin`, the local superuser: the data includes rows in tables the Storage and Auth
+   services own, which `postgres` cannot write.)
 
 5. The tick's pg_cron job is not in the dump. Schedule it again:
 

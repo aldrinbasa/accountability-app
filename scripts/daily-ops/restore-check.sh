@@ -11,6 +11,9 @@ set -uo pipefail
 dumps="${1:?usage: restore-check.sh <dir>}"
 work="${RUNNER_TEMP:-/tmp}/restore-project"
 local_db="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+# The restore loads rows into tables owned by the Storage and Auth services (e.g. storage.buckets_vectors),
+# which `postgres` may not write; the local stack's superuser can.
+local_admin_db="postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres"
 umask 077
 
 redact() { sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<id>/g' | cut -c1-240; }
@@ -60,7 +63,7 @@ echo "Restoring roles, schema and data..."
 if ! psql -X -q --single-transaction -v ON_ERROR_STOP=1 \
   --file "$dumps/roles.sql" --file "$dumps/schema.sql" \
   --command 'SET session_replication_role = replica' \
-  --file "$dumps/data.sql" --dbname "$local_db" > /dev/null 2> "$work/restore.err"; then
+  --file "$dumps/data.sql" --dbname "$local_admin_db" > /dev/null 2> "$work/restore.err"; then
   echo "::error::The restore failed:"
   grep -E 'ERROR' "$work/restore.err" | head -n 10 | redact
   exit 1
