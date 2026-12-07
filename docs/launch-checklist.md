@@ -81,6 +81,7 @@ Check that each one is saved (the dev key once silently was not), then redeploy.
 | Resend domain `proofy.aldrinbasa.online` verified (SPF, DKIM) | Resend > Domains | |
 | Turnstile prod widget allows the hostname `proofy.aldrinbasa.online` only | Cloudflare > Turnstile | |
 | Google OAuth web client for prod: redirect URI `https://<prod ref>.supabase.co/auth/v1/callback`, JavaScript origin the prod URL; consent screen published (In production) | Google Cloud console | |
+| Contact inbox `privacy@proofy.aldrinbasa.online` (named on /privacy and /terms) receives mail, e.g. a forwarding rule on the domain; or change `LEGAL_CONTACT_EMAIL` in `src/domain/legal.ts` | domain DNS / mail forwarding | |
 | Supabase secrets and Vault | set by CI: VAPID keys copied on deploy; Vault `push_send_secret` and `storage_cleanup_secret` made by the migrations; `push_send_url` and `storage_cleanup_url` written by the deploy | |
 
 ## 2. Merge plan
@@ -146,7 +147,7 @@ editor of the project.
 | Captcha on with the prod Turnstile keys | | deploy step "Sync the sign-in captcha (fail)" + launch check: Sign-in captcha | not verified | |
 | Auth rate limits match `config.toml` | | prod deploy step "Check the hosted Auth rate limits (fail)" | not verified | |
 | Site URL and redirect allow-list hold only the prod origin | | launch check: Site URL, Redirect allow-list | not verified | Each deploy's config push writes config.toml's wider list for a few seconds, then the "Set the Auth redirect allow-list" step narrows it; if that step warns, the launch check fails the job. |
-| Google OAuth consent screen published, prod redirect URI | | Google Cloud console | not verified | Google names `<ref>.supabase.co` on its screen until a custom domain and brand verification exist (deferred; decide before launch) |
+| Google OAuth consent screen published, prod redirect URI; branding: home page `https://proofy.aldrinbasa.online`, privacy policy `https://proofy.aldrinbasa.online/privacy`, terms `https://proofy.aldrinbasa.online/terms`, authorized domains `aldrinbasa.online` and `<prod ref>.supabase.co` | | Google Cloud console | not verified | The two pages are rendered by the app (JavaScript); if Google's review says it cannot read them, a static copy is needed. Google names `<ref>.supabase.co` on its screen until a custom domain and brand verification exist (deferred; decide before launch) |
 | VAPID keys distinct from dev | | launch check: VAPID keys distinct from dev | not verified | |
 | Vault `push_send_secret` and `storage_cleanup_secret` set; both Edge Functions return 401 without them | | launch check: Vault, Edge Functions | not verified | |
 | pg_cron tick active, `last_ok_at` fresh | | launch check: Tick | not verified | |
@@ -215,8 +216,9 @@ the note.
 | Camera | | not verified | not verified | not verified | not verified | not verified | not verified | not verified | |
 | Notifications | | not verified | not verified | not verified | not verified | not verified | not verified | not verified | |
 | Member profile | | not verified | not verified | not verified | not verified | not verified | not verified | not verified | |
+| Privacy policy and Terms | | not verified | not verified | not verified | not verified | not verified | not verified | not verified | |
 
-## 9. Trademark check for "Proofy"
+## 9. Trademark check for "Proofy" and the legal pages
 
 | Search | Date | Link | Result | Note |
 |---|---|---|---|---|
@@ -225,6 +227,21 @@ the note.
 | Apple App Store names | | https://www.apple.com/app-store/ | not verified | |
 | Google Play Store names | | https://play.google.com/store | not verified | |
 | Decision: go or rename | | | not verified | |
+
+### Privacy policy and terms (Story 7.7)
+
+The texts in `src/features/legal/privacy-page.tsx` and `terms-page.tsx` are a draft written from the
+app as built, not legal advice. They claim no compliance with any named law and have no
+governing-law clause. Review them before going public.
+
+| Item | Date | Reviewer | Result | Note |
+|---|---|---|---|---|
+| Owner read `/privacy` on the production URL: every statement true (stored data, who sees it, services, retention 90 days / 7 days / 30 days, delete flow) | | | not verified | |
+| Owner read `/terms`: rules, minimum age 13, no-prize and liability lines acceptable | | | not verified | |
+| Operator identity: the pages name no person or company; decide whether to add one (some places require it) | | | not verified | |
+| Legal review (optional; a lawyer for the countries the first users live in) | | | not verified | |
+| Contact address receives mail (send a test to it) | | | not verified | |
+| "Last updated" date (`LEGAL_LAST_UPDATED` in `src/domain/legal.ts`) set to the date of the final text | | | not verified | |
 
 ## 10. Launch baseline
 

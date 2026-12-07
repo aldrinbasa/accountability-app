@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router'
+import { Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import { DEFAULT_NEXT_PATH } from '@/domain/next-path'
 import {
   INSTALL_PATH,
@@ -129,6 +129,22 @@ export function InstallLayout() {
   return (
     <FullScreenColumn>
       <Outlet />
+    </FullScreenColumn>
+  )
+}
+
+/**
+ * Layout for /privacy and /terms (Story 7.7): the same column, outside the auth gate and the sign-in
+ * layout, so the pages render signed in or out with no redirect and no tabs.
+ */
+export function LegalLayout() {
+  useFocusHeadingOnRouteChange()
+  // A new page starts at the top. Restoring the place on Back is best effort: a remounting
+  // ScrollRestoration reloads positions from sessionStorage (deferred work, Story 7.7).
+  return (
+    <FullScreenColumn>
+      <Outlet />
+      <ScrollRestoration />
     </FullScreenColumn>
   )
 }

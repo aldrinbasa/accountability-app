@@ -1,16 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import {
   ArrowLeft,
   CaretRight,
   DeviceMobile,
+  FileText,
   Moon,
+  ShieldCheck,
   SignOut,
   Sun,
   Trash,
 } from '@phosphor-icons/react'
 import { DELETE_ACCOUNT_COPY } from '@/domain/account'
 import { AUTH_COPY } from '@/domain/auth-errors'
+import { LEGAL_COPY, PRIVACY_PATH, TERMS_PATH } from '@/domain/legal'
 import { OUTBOX_COPY, signOutWarning } from '@/domain/outbox'
 import { THEME_COPY, type ThemePreference } from '@/domain/theme'
 import { TIME_ZONE_COPY } from '@/domain/time-zones'
@@ -44,7 +47,8 @@ const APPEARANCE_OPTIONS = [
  * Story 3.6 the Profile photo row at the top (the camera in avatar mode); Story 6.1 the Notifications
  * section (this device's push state and the ask); Story 6.4 the "My reminders" row (a pushed list);
  * Story 6.8 the notification toggles, with "My reminders" moved into that section; Story 7.2 the
- * Delete account row (miss color) and its type-DELETE confirm Sheet, last on the screen.
+ * Delete account row (miss color) and its type-DELETE confirm Sheet, last on the screen; Story 7.7 the
+ * Privacy policy and Terms rows (links to the static pages) after the Notifications section.
  * Sign-out ends the session; the app then clears the query cache and the gate opens /signin. With
  * photos waiting in the outbox, Sign out first opens the "Sign out?" confirm Sheet ("1 photo is still
  * waiting to send. Signing out deletes it.", one coral Sign out); the outbox is cleared only after the
@@ -173,6 +177,29 @@ export function SettingsScreen() {
         </>
       ) : null}
       <PushSettingsSection />
+      {/* Story 7.7: the privacy policy and terms, pushed pages; their Back returns here. */}
+      <ul className="card flex flex-col p-0">
+        <li>
+          <Link
+            to={PRIVACY_PATH}
+            className="flex min-h-row-min w-full items-center gap-3 rounded-wob px-3 text-ink type-body press-overlay"
+          >
+            <Icon icon={ShieldCheck} size={24} />
+            <span className="flex-1">{LEGAL_COPY.settingsPrivacy}</span>
+            <Icon icon={CaretRight} size={20} />
+          </Link>
+        </li>
+        <li>
+          <Link
+            to={TERMS_PATH}
+            className="flex min-h-row-min w-full items-center gap-3 rounded-wob px-3 text-ink type-body press-overlay"
+          >
+            <Icon icon={FileText} size={24} />
+            <span className="flex-1">{LEGAL_COPY.settingsTerms}</span>
+            <Icon icon={CaretRight} size={20} />
+          </Link>
+        </li>
+      </ul>
       <ul className="card flex flex-col p-0">
         <li>
           <button

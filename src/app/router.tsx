@@ -1,5 +1,12 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
-import { AuthGate, InstallLayout, JoinLayout, SetupLayout, SignInLayout } from '@/app/auth-gate'
+import {
+  AuthGate,
+  InstallLayout,
+  JoinLayout,
+  LegalLayout,
+  SetupLayout,
+  SignInLayout,
+} from '@/app/auth-gate'
 import { AppShell } from '@/app/shell/app-shell'
 import { RedirectToToday } from '@/app/shell/redirect-to-today'
 import { TodayScreen } from '@/app/screens/today'
@@ -18,6 +25,8 @@ import { MyRemindersScreen } from '@/features/me/my-reminders-screen'
 import { SetupScreen } from '@/features/me/setup-screen'
 import { InstallScreen } from '@/features/install/install-screen'
 import { MyPlanScreen } from '@/features/plan/my-plan-screen'
+import { PrivacyPage } from '@/features/legal/privacy-page'
+import { TermsPage } from '@/features/legal/terms-page'
 
 export const routes: RouteObject[] = [
   // Pre-auth screens, outside the shell. Signed in, they forward to `next` or /today.
@@ -26,6 +35,14 @@ export const routes: RouteObject[] = [
     children: [
       { path: 'signin', element: <SignInScreen /> },
       { path: 'signin/code', element: <CodeScreen /> },
+    ],
+  },
+  // Privacy policy and terms (Story 7.7): static, signed in or out, outside the shell.
+  {
+    element: <LegalLayout />,
+    children: [
+      { path: 'privacy', element: <PrivacyPage /> },
+      { path: 'terms', element: <TermsPage /> },
     ],
   },
   // Everything else needs a session, and (except /setup and /install) a profile.

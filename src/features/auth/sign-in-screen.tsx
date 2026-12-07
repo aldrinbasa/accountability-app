@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { isAuthError, isValidEmail } from '@/domain/auth'
 import { AUTH_COPY, sendErrorCopy } from '@/domain/auth-errors'
+import { LEGAL_COPY, PRIVACY_PATH, TERMS_PATH } from '@/domain/legal'
 import { signInRedirectUrl } from '@/domain/next-path'
 import { useAuthActions } from '@/data/auth-session'
 import { useCaptcha } from '@/data/captcha-context'
@@ -17,6 +18,9 @@ import { FieldError } from '@/ui/field-error'
 import { TextField } from '@/ui/text-field'
 import { GoogleButton } from '@/features/auth/google-button'
 import { verifyOnce } from '@/features/auth/verify-once'
+
+const LEGAL_LINK_CLASS =
+  'rounded-wob-xs text-ink underline decoration-2 underline-offset-3 press-overlay'
 
 /** What a redirect back to /signin brought along (email link, Google return, Google error). */
 interface Incoming {
@@ -258,6 +262,19 @@ export function SignInScreen() {
           Send code
         </Button>
       </form>
+
+      {/* Story 7.7: the consent line, both pages linked (they render signed out). */}
+      <p className="type-body-sm text-muted">
+        {LEGAL_COPY.consentBefore}
+        <Link to={TERMS_PATH} className={LEGAL_LINK_CLASS}>
+          {LEGAL_COPY.consentTerms}
+        </Link>
+        {LEGAL_COPY.consentAnd}
+        <Link to={PRIVACY_PATH} className={LEGAL_LINK_CLASS}>
+          {LEGAL_COPY.consentPrivacy}
+        </Link>
+        {LEGAL_COPY.consentAfter}
+      </p>
     </div>
   )
 }
