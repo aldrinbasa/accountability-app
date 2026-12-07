@@ -80,10 +80,12 @@ jobs:
       - uses: supabase/setup-cli@v2.1.2
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
+      # Kong stays (Story 7.3): `supabase start` creates the [storage.buckets.*] from config.toml
+      # through the Storage API behind the gateway.
       - name: Start local Supabase (database, auth, storage)
         run: >-
           supabase start
-          -x realtime,imgproxy,kong,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
+          -x realtime,imgproxy,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
       # Runs before `supabase test db`, because the pgTAP setup file adds test-only schemas.
       # Only records whether the committed types are stale; pgTAP still runs either way.
       - name: Generate types and compare with the committed file
