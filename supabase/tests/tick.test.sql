@@ -40,8 +40,8 @@ select columns_are('public', 'group_weeks',
   array['group_id', 'week_start', 'lock_at', 'created_at', 'updated_at', 'locked_at'],
   'group_weeks has the story''s columns (plus locked_at, Story 4.4)');
 select columns_are('public', 'heartbeat',
-  array['id', 'last_run_at', 'last_error_step', 'last_error', 'last_error_at'],
-  'heartbeat has the story''s columns');
+  array['id', 'last_run_at', 'last_error_step', 'last_error', 'last_error_at', 'last_ok_at'],
+  'heartbeat has the story''s columns (plus last_ok_at, Story 7.4)');
 select has_column('public', 'commitments', 'sessions_through', 'commitments has the sessions_through marker');
 select has_index('public', 'sessions', 'sessions_one_per_slot', array['commitment_id', 'week_start', 'slot'],
   'sessions has an index on (commitment_id, week_start, slot)');
