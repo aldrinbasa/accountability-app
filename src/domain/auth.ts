@@ -8,7 +8,13 @@ export interface AuthUser {
 
 /** Stable auth failure codes. Adapters map provider errors onto these; copy lives in auth-errors.ts. */
 export type AuthErrorCode =
-  'code_rejected' | 'link_rejected' | 'rate_limited' | 'network' | 'unknown'
+  | 'code_rejected'
+  | 'link_rejected'
+  | 'rate_limited'
+  /** Story 7.3: Auth refused the captcha token (missing, expired, or not a person). */
+  | 'captcha_failed'
+  | 'network'
+  | 'unknown'
 
 /** The only error type `BackendPort` auth methods throw. */
 export class AuthError extends Error {

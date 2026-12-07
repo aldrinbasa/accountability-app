@@ -41,6 +41,10 @@ jobs:
       VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
       VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
       VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+      # Sign-in captcha (Story 7.3): Turnstile secret key and site key; on only when both exist and
+      # the live app carries the site key (scripts/sync-auth-captcha.sh).
+      AUTH_CAPTCHA_SECRET: ${{ secrets.AUTH_CAPTCHA_SECRET }}
+      TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/supabase-push

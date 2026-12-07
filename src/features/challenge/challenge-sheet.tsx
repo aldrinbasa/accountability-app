@@ -61,7 +61,8 @@ export function ChallengeSheet({
       }}
       onError={(code) => {
         const failure = challengeFailure(code)
-        if (failure !== 'failed') refetch()
+        // The check-in changed (gone, own, waiting): refresh the views. The daily cap changes nothing.
+        if (failure !== 'failed' && failure !== 'limited') refetch()
         return failure
       }}
       failureText={challengeFailureText}

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { AuthError } from '@/domain/auth'
 import { NEXT_KEY, SIGNIN_KEY } from '@/data/pending-signin'
 import { createFakeBackend, renderRoutes, stubInstalled } from '@/test/fake-backend'
+import { createFakeCaptcha } from '@/test/fake-captcha'
 
 // Installed device: a sign-in goes straight on (the install guide has its own tests).
 beforeEach(() => stubInstalled())
@@ -167,5 +168,87 @@ describe('CodeScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Use a different email' }))
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/signin'))
     expect(screen.getByLabelText('Email')).toHaveValue('jo@example.com')
+  })
+})
+
+describe('CodeScreen: captcha and rate limits (Story 7.3)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(T0)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function openReadyToResend(
+    backend = createFakeBackend(null),
+    captcha = createFakeCaptcha(),
+  ) {
+    storePending(T0 - 31_000)
+    renderRoutes(['/signin/code'], backend, { captcha })
+    await screen.findByRole('heading', { level: 1, name: 'Check your email.' })
+    return { backend, captcha }
+  }
+
+  it('verifying the code needs no token (Auth does not gate /verify)', async () => {
+    const { backend, captcha } = await openReadyToResend()
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('6-digit code'), { target: { value: '123456' } })
+    })
+    expect(backend.verifyEmailCode).toHaveBeenCalledWith('jo@example.com', '123456')
+    expect(captcha.getToken).not.toHaveBeenCalled()
+  })
+
+  it('Resend code runs the widget and passes a fresh token', async () => {
+    const { backend, captcha } = await openReadyToResend()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Resend code' }))
+    })
+    expect(captcha.getToken).toHaveBeenCalledTimes(1)
+    expect(backend.sendEmailCode).toHaveBeenCalledWith(
+      'jo@example.com',
+      expect.any(String),
+      'token-1',
+    )
+  })
+
+  it('a widget that fails on Resend shows the captcha Field error and sends nothing', async () => {
+    const captcha = createFakeCaptcha()
+    captcha.getToken.mockRejectedValueOnce(new Error('turnstile_timeout'))
+    const { backend } = await openReadyToResend(createFakeBackend(null), captcha)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Resend code' }))
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't check you're a person. Try again.",
+    )
+    expect(backend.sendEmailCode).not.toHaveBeenCalled()
+  })
+
+  it('a 429 on Resend shows "Too many tries…" and keeps the old send time', async () => {
+    const backend = createFakeBackend(null)
+    vi.mocked(backend.sendEmailCode).mockRejectedValueOnce(new AuthError('rate_limited'))
+    await openReadyToResend(backend)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Resend code' }))
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many tries. Wait a few minutes, then try again.',
+    )
+    expect(JSON.parse(sessionStorage.getItem(SIGNIN_KEY) ?? '{}').sentAt).toBe(T0 - 31_000)
+  })
+
+  it('a 429 on verify shows "Too many tries…" and keeps the code', async () => {
+    const backend = createFakeBackend(null)
+    vi.mocked(backend.verifyEmailCode).mockRejectedValueOnce(new AuthError('rate_limited'))
+    await openReadyToResend(backend)
+    const field = screen.getByLabelText('6-digit code')
+    await act(async () => {
+      fireEvent.change(field, { target: { value: '123456' } })
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many tries. Wait a few minutes, then try again.',
+    )
+    expect(field).toHaveValue('123456')
   })
 })

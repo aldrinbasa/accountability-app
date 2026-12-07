@@ -8,6 +8,7 @@ import { backendErrorCode, isBackendError } from '@/domain/error-codes'
 import {
   backoffDelay,
   compareSendOrder,
+  holdUntil,
   isTerminalPostError,
   toRejection,
   type OutboxItem,
@@ -36,6 +37,8 @@ import {
  * failed send; Retry resets it). A send that fails with a terminal code rejects the entry (its photo
  * is dropped at once; the entry stays only for its Banner until Got it). Anything else retries;
  * `photo_missing` uploads both renditions again. An upload that already exists counts as done.
+ * `rate_limited` (Story 7.3, the daily check-in cap) holds the entry until the time the server sent
+ * (the member's next local midnight); Retry does not send a held entry early.
  */
 
 /** How the first send of a just-posted entry ended. */
@@ -137,6 +140,7 @@ function toItem(entry: OutboxEntry): OutboxItem {
     firstQueuedAt: entry.firstQueuedAt,
     attempts: entry.attempts,
     rejection: entry.rejection,
+    heldUntil: entry.heldUntil ?? null,
   }
 }
 
@@ -149,7 +153,8 @@ function sameItems(a: readonly OutboxItem[], b: readonly OutboxItem[]): boolean 
         other !== undefined &&
         item.id === other.id &&
         item.attempts === other.attempts &&
-        item.rejection?.code === other.rejection?.code
+        item.rejection?.code === other.rejection?.code &&
+        (item.heldUntil ?? null) === (other.heldUntil ?? null)
       )
     })
   )
@@ -313,8 +318,21 @@ export function createCheckinOutbox({
           uploaded: [],
           attempts: entry.attempts + 1,
           rejection: toRejection(code, detail),
+          heldUntil: null,
         })
         settle(entry.id, 'rejected')
+      } else if (code === 'rate_limited') {
+        // Story 7.3: the daily check-in cap. Held, not failed: no backoff step, no "Couldn't send
+        // yet."; it tries again at the server's next member-local midnight.
+        const until = holdUntil(isBackendError(error) ? error.detail : null, now())
+        notBefore.set(entry.id, until)
+        await putOutboxEntry({
+          ...entry,
+          retryStreak: stored.retryStreak,
+          nextAttemptAt: until,
+          heldUntil: until,
+        })
+        settle(entry.id, 'waiting')
       } else {
         const streak = stored.retryStreak + 1
         notBefore.set(entry.id, now() + backoffDelay(streak))
@@ -325,6 +343,7 @@ export function createCheckinOutbox({
           attempts: entry.attempts + 1,
           retryStreak: streak,
           nextAttemptAt: now() + backoffDelay(streak),
+          heldUntil: null,
         })
         settle(entry.id, 'waiting')
       }
@@ -397,6 +416,7 @@ export function createCheckinOutbox({
         uploaded: [],
         retryStreak: 0,
         nextAttemptAt: at,
+        heldUntil: null,
       })
       // Registered once the entry is stored, so a pass that ends before it cannot settle it early.
       let resolve: (outcome: FirstAttempt) => void = () => {}
@@ -418,9 +438,13 @@ export function createCheckinOutbox({
     retry() {
       void (async () => {
         try {
-          // The entry being sent now is left alone (re-writing it could revive it after its delete).
+          // The entry being sent now is left alone (re-writing it could revive it after its delete),
+          // and so is a photo the daily cap still holds (Story 7.3).
           const entries = (await listOutboxEntries(userId)).filter(
-            (entry) => sendable(entry) && entry.id !== inFlight,
+            (entry) =>
+              sendable(entry) &&
+              entry.id !== inFlight &&
+              !((entry.heldUntil ?? null) !== null && (entry.heldUntil as number) > now()),
           )
           for (const entry of entries) notBefore.delete(entry.id)
           await Promise.all(

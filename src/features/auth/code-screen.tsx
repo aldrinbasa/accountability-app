@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { CODE_LENGTH, isAuthError, normalizeCode } from '@/domain/auth'
-import { AUTH_COPY, codeErrorCopy, type CodeErrorCopy } from '@/domain/auth-errors'
+import { AUTH_COPY, codeErrorCopy, sendErrorCopy, type CodeErrorCopy } from '@/domain/auth-errors'
 import { signInRedirectUrl } from '@/domain/next-path'
 import { useAuthActions } from '@/data/auth-session'
+import { useCaptcha } from '@/data/captcha-context'
 import {
   peekPendingNext,
   readPendingSignIn,
@@ -35,6 +36,8 @@ function CodeForm({
 }) {
   const navigate = useNavigate()
   const actions = useAuthActions()
+  const captcha = useCaptcha()
+  const captchaRef = useRef<HTMLDivElement>(null)
   const [code, setCode] = useState('')
   const [error, setError] = useState<CodeErrorCopy | null>(null)
   const [verifying, setVerifying] = useState(false)
@@ -68,6 +71,9 @@ function CodeForm({
         fail(copy.message, copy.offerResend)
       } else if (isAuthError(caught) && caught.code === 'network') {
         fail(AUTH_COPY.offline)
+      } else if (isAuthError(caught) && caught.code === 'rate_limited') {
+        // Story 7.3: Auth answered 429.
+        fail(AUTH_COPY.tooManyTries)
       } else {
         fail(AUTH_COPY.signInFailed)
       }
@@ -78,19 +84,30 @@ function CodeForm({
     if (secondsLeft > 0 || resending) return
     if (isOffline()) return fail(AUTH_COPY.offline)
     setResending(true)
+    // Story 7.3: resending is a new sign-in request, so it needs a fresh Turnstile token too.
+    let captchaToken: string | undefined
+    if (captcha.enabled) {
+      try {
+        if (!captchaRef.current) throw new Error('captcha_container_missing')
+        captchaToken = await captcha.getToken(captchaRef.current)
+      } catch {
+        setResending(false)
+        return fail(AUTH_COPY.captchaFailed)
+      }
+    }
     try {
       await actions.sendEmailCode(
         pending.email,
         signInRedirectUrl(window.location.origin, peekPendingNext()),
+        captchaToken,
       )
       const next = { email: pending.email, sentAt: Date.now() }
       savePendingSignIn(next)
       setError(null)
       onResent(next)
     } catch (caught) {
-      fail(
-        isAuthError(caught) && caught.code === 'network' ? AUTH_COPY.offline : AUTH_COPY.sendFailed,
-      )
+      // A 429 leaves the send time as it was, so the countdown is not reset.
+      fail(sendErrorCopy(caught))
     } finally {
       setResending(false)
     }
@@ -174,6 +191,8 @@ function CodeForm({
           Use a different email
         </Button>
       </div>
+      {/* Story 7.3: the Turnstile widget for Resend code (invisible unless Cloudflare asks). */}
+      {captcha.enabled ? <div ref={captchaRef} data-component="captcha" /> : null}
     </div>
   )
 }

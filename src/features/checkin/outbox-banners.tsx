@@ -1,5 +1,11 @@
-import { CloudArrowUp, WarningCircle } from '@phosphor-icons/react'
-import { OUTBOX_COPY, rejectionBannerText, waitingBannerText } from '@/domain/outbox'
+import { CloudArrowUp, HourglassMedium, WarningCircle } from '@phosphor-icons/react'
+import {
+  heldBannerText,
+  isHeld,
+  OUTBOX_COPY,
+  rejectionBannerText,
+  waitingBannerText,
+} from '@/domain/outbox'
 import { useCheckinOutbox, useOutboxItems } from '@/data/checkin-outbox'
 import { useMemberTimeZone } from '@/data/profile'
 import { Banner } from '@/ui/banner'
@@ -10,16 +16,21 @@ import { Banner } from '@/ui/banner'
  * sends now and resets the backoff) and one Banner per rejected entry ("Too late for last week. It
  * locked Wed 23:59, so this photo can't count." + Got it, which deletes it). Times in the member's
  * zone, else the device's. Nothing here can swap, edit or re-target a held photo.
+ * Story 7.3: a photo the daily check-in cap holds gets its own Banner ("That's 30 check-ins today,
+ * the daily max. Your Gym photo will try again tomorrow.") and stays out of the waiting Banner and
+ * its Retry.
  */
 export function OutboxBanners() {
   const outbox = useCheckinOutbox('OutboxBanners')
   const items = useOutboxItems()
   const zone = useMemberTimeZone()
-  const waiting = items.filter((item) => item.rejection === null)
+  const now = Date.now()
+  const held = items.filter((item) => item.rejection === null && isHeld(item, now))
+  const waiting = items.filter((item) => item.rejection === null && !isHeld(item, now))
   const rejected = items.filter((item) => item.rejection !== null)
-  const waitingText = waitingBannerText(waiting, Date.now(), zone)
+  const waitingText = waitingBannerText(waiting, now, zone)
 
-  if (waitingText === null && rejected.length === 0) return null
+  if (waitingText === null && held.length === 0 && rejected.length === 0) return null
   return (
     <div data-component="outbox-banners" tabIndex={-1} className="flex flex-col gap-2 outline-none">
       {waitingText !== null ? (
@@ -30,6 +41,11 @@ export function OutboxBanners() {
           {waitingText}
         </Banner>
       ) : null}
+      {held.map((item) => (
+        <Banner key={item.id} icon={HourglassMedium}>
+          {heldBannerText(item.title)}
+        </Banner>
+      ))}
       {rejected.map((item) =>
         item.rejection ? (
           <Banner

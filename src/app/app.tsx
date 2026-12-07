@@ -9,6 +9,7 @@ import { UpdatePrompt } from '@/app/update-prompt'
 import { clearAccountDeviceState } from '@/data/account-device-state'
 import { useAuthSession } from '@/data/auth-session'
 import { BackendProvider } from '@/data/backend-context'
+import { CaptchaContext } from '@/data/captcha-context'
 import { ImageEncoderContext } from '@/data/image-encoder-context'
 import { resetNotificationPrefFlips } from '@/data/notification-prefs'
 import { clearPhotoCache } from '@/data/photo-url'
@@ -111,7 +112,9 @@ export function App() {
           <RestoredQueryCache persistence={persistence}>
             <ImageEncoderContext.Provider value={adapters.imageEncoder}>
               <CameraPortContext.Provider value={adapters.camera}>
-                <RouterProvider router={router} />
+                <CaptchaContext.Provider value={adapters.captcha}>
+                  <RouterProvider router={router} />
+                </CaptchaContext.Provider>
               </CameraPortContext.Provider>
             </ImageEncoderContext.Provider>
           </RestoredQueryCache>

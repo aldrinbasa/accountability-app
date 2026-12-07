@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { ActivitySelection } from '@/domain/activities'
-import { errorCopy } from '@/domain/error-codes'
+import { errorCopy, RATE_LIMITED_COPY } from '@/domain/error-codes'
 import {
   deadlineOptions,
   hasTaskErrors,
@@ -64,6 +64,7 @@ export function TaskFormView({ groupId, onDirtyChange, onSaved }: TaskFormViewPr
 
   const [form, setForm] = useState<TaskForm>(EMPTY_TASK)
   const [reminders, setReminderEntries] = useState<ReminderEntry[]>([])
+  const [remindersLimited, setRemindersLimited] = useState(false)
   // The task was added but its reminders failed: Retry and Save only send the reminders, and the
   // task's fields stay as saved (inert) with a failure line that says so.
   const added = useRef<{ result: AddTaskResult; task: AddTaskInput } | null>(null)
@@ -93,6 +94,11 @@ export function TaskFormView({ groupId, onDirtyChange, onSaved }: TaskFormViewPr
       if (live) onSaved()
     },
     onError: (code) => {
+      // Story 7.3: more than 10 reminders: a Field error on Reminders.
+      if (code === 'rate_limited') {
+        setRemindersLimited(true)
+        return null
+      }
       // Only the reminders failed (the task is saved): Retry sends them again.
       if (added.current !== null) return 'failed'
       if (code !== 'invalid_deadline') return 'failed'
@@ -277,9 +283,11 @@ export function TaskFormView({ groupId, onDirtyChange, onSaved }: TaskFormViewPr
           entries={reminders}
           onChange={(next) => {
             setReminderEntries(next)
+            setRemindersLimited(false)
             flow.reset()
           }}
           note={reminderNote({ kind: 'task', deadline })}
+          error={remindersLimited ? RATE_LIMITED_COPY.reminder : undefined}
         />
 
         <p className="type-meta text-muted" data-start-note="">

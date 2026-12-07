@@ -164,6 +164,19 @@ describe('Challenge a check-in (Story 5.1)', () => {
     },
   )
 
+  it('rate_limited (20 in 24 h): the cap line in the Sheet, no Retry, no refetch (Story 7.3)', async () => {
+    const { backend } = await renderFeed([PRIYA])
+    vi.mocked(backend.createChallenge).mockRejectedValueOnce(new BackendError('rate_limited'))
+    const { user, confirm } = await openConfirm()
+    const reads = vi.mocked(backend.listFeed).mock.calls.length
+    await user.click(within(confirm).getByRole('button', { name: 'Question it' }))
+    expect(await within(confirm).findByRole('alert')).toHaveTextContent(
+      "That's 20 questioned check-ins today. Try again tomorrow.",
+    )
+    expect(within(confirm).queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(vi.mocked(backend.listFeed).mock.calls.length).toBe(reads)
+  })
+
   it('closing either sheet returns focus to the Overflow', async () => {
     await renderFeed([PRIYA])
     const user = userEvent.setup()

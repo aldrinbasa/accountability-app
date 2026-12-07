@@ -6,6 +6,7 @@ import { AuthError } from '@/domain/auth'
 import { NEXT_KEY, SIGNIN_KEY } from '@/data/pending-signin'
 import { routes } from '@/app/router'
 import { createFakeBackend, renderRoutes, stubInstalled, withBackend } from '@/test/fake-backend'
+import { createFakeCaptcha } from '@/test/fake-captcha'
 
 function setOnline(online: boolean) {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online })
@@ -240,5 +241,102 @@ describe('SignInScreen: Google', () => {
       "Couldn't sign in with Google. Try again.",
     )
     expect(backend.exchangeOAuthCode).not.toHaveBeenCalled()
+  })
+})
+
+describe('SignInScreen: captcha and rate limits (Story 7.3)', () => {
+  async function openWithCaptcha(backend = createFakeBackend(null)) {
+    const captcha = createFakeCaptcha()
+    const result = renderRoutes(['/signin'], backend, { captcha })
+    await screen.findByRole('heading', { level: 1, name: 'Sign in to Proofy' })
+    return { ...result, captcha }
+  }
+
+  it('runs the widget on "Send code" and passes its token as captchaToken', async () => {
+    const user = userEvent.setup()
+    const { backend, captcha, router } = await openWithCaptcha()
+    await user.type(screen.getByLabelText('Email'), 'jo@example.com')
+    await user.click(screen.getByRole('button', { name: 'Send code' }))
+
+    expect(captcha.getToken).toHaveBeenCalledTimes(1)
+    expect(captcha.getToken.mock.calls[0]?.[0]).toHaveAttribute('data-component', 'captcha')
+    expect(backend.sendEmailCode).toHaveBeenCalledWith(
+      'jo@example.com',
+      `${window.location.origin}/signin?next=%2Ftoday`,
+      'token-1',
+    )
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/signin/code'))
+  })
+
+  it('a failed, timed-out or blocked widget shows the Field error, keeps the email, and asks for a fresh token next tap', async () => {
+    const user = userEvent.setup()
+    const { backend, captcha } = await openWithCaptcha()
+    captcha.getToken.mockRejectedValueOnce(new Error('turnstile_load_failed'))
+    const email = screen.getByLabelText('Email')
+    await user.type(email, 'jo@example.com')
+    await user.click(screen.getByRole('button', { name: 'Send code' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("Couldn't check you're a person. Try again.")
+    expect(email).toHaveValue('jo@example.com')
+    expect(email).toHaveFocus()
+    expect(backend.sendEmailCode).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Send code' }))
+    expect(captcha.getToken).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() =>
+      expect(backend.sendEmailCode).toHaveBeenCalledWith(
+        'jo@example.com',
+        expect.any(String),
+        'token-1',
+      ),
+    )
+  })
+
+  it('a token Auth refuses (captcha_failed) shows the same Field error', async () => {
+    const user = userEvent.setup()
+    const backend = createFakeBackend(null)
+    vi.mocked(backend.sendEmailCode).mockRejectedValueOnce(new AuthError('captcha_failed'))
+    await openWithCaptcha(backend)
+    await user.type(screen.getByLabelText('Email'), 'jo@example.com')
+    await user.click(screen.getByRole('button', { name: 'Send code' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't check you're a person. Try again.",
+    )
+  })
+
+  it('Auth 429 shows "Too many tries…" under the email, which stays', async () => {
+    const user = userEvent.setup()
+    const backend = createFakeBackend(null)
+    vi.mocked(backend.sendEmailCode).mockRejectedValueOnce(new AuthError('rate_limited'))
+    const { router } = await openSignIn('/signin', backend)
+    const email = screen.getByLabelText('Email')
+    await user.type(email, 'jo@example.com')
+    await user.click(screen.getByRole('button', { name: 'Send code' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many tries. Wait a few minutes, then try again.',
+    )
+    expect(email).toHaveValue('jo@example.com')
+    expect(email).toHaveFocus()
+    expect(router.state.location.pathname).toBe('/signin')
+  })
+
+  it('Google sign-in is not gated by the widget', async () => {
+    const user = userEvent.setup()
+    const { backend, captcha } = await openWithCaptcha()
+    await user.click(screen.getByRole('button', { name: 'Continue with Google' }))
+    await vi.waitFor(() => expect(backend.signInWithGoogle).toHaveBeenCalledTimes(1))
+    expect(captcha.getToken).not.toHaveBeenCalled()
+  })
+
+  it('without a site key there is no widget and no token', async () => {
+    const user = userEvent.setup()
+    const { backend, container } = await openSignIn()
+    expect(container.querySelector('[data-component="captcha"]')).toBeNull()
+    await user.type(screen.getByLabelText('Email'), 'jo@example.com')
+    await user.click(screen.getByRole('button', { name: 'Send code' }))
+    await vi.waitFor(() =>
+      expect(backend.sendEmailCode).toHaveBeenCalledWith('jo@example.com', expect.any(String)),
+    )
   })
 })

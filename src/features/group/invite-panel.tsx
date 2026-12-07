@@ -10,6 +10,7 @@ import {
   spelledCode,
   type MyGroup,
 } from '@/domain/groups'
+import { backendErrorCode, RATE_LIMITED_COPY } from '@/domain/error-codes'
 import { useInvite, useNewInvite } from '@/data/groups'
 import { Button } from '@/ui/button'
 import { InlineRetry } from '@/ui/inline-retry'
@@ -111,8 +112,13 @@ export function InvitePanel({ group }: { group: MyGroup }) {
     setNewFailed(false)
     try {
       await newInvite.mutateAsync()
-    } catch {
-      setNewFailed(true)
+    } catch (error) {
+      // Story 7.3: 20 open invites in the group (create_invite's cap): a toast, no Retry.
+      if (backendErrorCode(error) === 'rate_limited') {
+        showToast(RATE_LIMITED_COPY.invite, { variant: 'error' })
+      } else {
+        setNewFailed(true)
+      }
     } finally {
       busyRef.current = false
     }

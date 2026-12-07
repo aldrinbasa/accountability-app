@@ -5,7 +5,9 @@ description: >-
   AUTH_SITE_URL, AUTH_SMTP_SENDER, AUTH_SMTP_PASS, AUTH_GOOGLE_CLIENT_ID and AUTH_GOOGLE_SECRET, from
   the job env (set them from the job's GitHub environment secrets). Optional: VAPID_PUBLIC_KEY,
   VAPID_PRIVATE_KEY and VAPID_SUBJECT (push-send's function secrets, Story 6.3; skipped with a notice
-  when absent). Points the tick at push-send and storage-cleanup (Story 7.1) through Vault.
+  when absent), and AUTH_CAPTCHA_SECRET plus TURNSTILE_SITE_KEY (Story 7.3: the sign-in captcha;
+  config push keeps the hosted on/off state, scripts/sync-auth-captcha.sh switches it after the app
+  deploy). Points the tick at push-send and storage-cleanup (Story 7.1) through Vault.
   Idempotent: with nothing pending it changes nothing.
 
 runs:
@@ -29,6 +31,29 @@ runs:
           echo "::error::Missing GitHub environment secrets:$missing. Add them to this environment before deploying (see CLAUDE.md, Where secrets live)."
           exit 1
         fi
+    # Story 7.3: the sign-in captcha. config.toml keeps it off (local, CI); on a hosted project the
+    # push must not flip it, so it carries the project's current state (Management API), and it is
+    # off when this environment lacks either captcha secret. scripts/sync-auth-captcha.sh (after the
+    # app deploy) turns it on only once the live app carries the site key.
+    - name: Read the sign-in captcha state
+      shell: bash
+      run: |
+        state=false
+        api="https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF}/config/auth"
+        if [ -z "$(printf '%s' "${AUTH_CAPTCHA_SECRET:-}" | tr -d '[:space:]')" ] ||
+          [ -z "$(printf '%s' "${TURNSTILE_SITE_KEY:-}" | tr -d '[:space:]')" ]; then
+          echo "::notice::No AUTH_CAPTCHA_SECRET / TURNSTILE_SITE_KEY pair in this environment; the sign-in captcha stays off (sign-in works without it)."
+        elif current="$(curl -sS --fail --max-time 30 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$api" | jq -r '.security_captcha_enabled')"; then
+          case "$current" in
+            true) state=true ;;
+            false) ;;
+            *) echo "::warning::Unexpected hosted captcha state '$current'; pushing it off (sync-auth-captcha.sh re-checks after the deploy)." ;;
+          esac
+          echo "Hosted sign-in captcha is currently: $state"
+        else
+          echo "::warning::Could not read the hosted captcha state; keeping it off for this push (sync-auth-captcha.sh re-checks after the deploy)."
+        fi
+        echo "CAPTCHA_ENABLED=$state" >> "$GITHUB_ENV"
     # supabase/config.toml keeps SMTP and Google off and site_url on localhost for the local stack.
     # The CLI's SUPABASE_<SECTION>_<KEY> env overrides switch them to the hosted values here; the
     # env() values in config.toml (AUTH_SMTP_*, AUTH_GOOGLE_*) come from the job env.
@@ -39,13 +64,15 @@ runs:
       env:
         SUPABASE_AUTH_EMAIL_SMTP_ENABLED: 'true'
         SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED: 'true'
-      run: SUPABASE_AUTH_SITE_URL="$AUTH_SITE_URL" supabase config diff
+      run: |
+        SUPABASE_AUTH_SITE_URL="$AUTH_SITE_URL" SUPABASE_AUTH_CAPTCHA_ENABLED="$CAPTCHA_ENABLED" supabase config diff
     - name: Push config
       shell: bash
       env:
         SUPABASE_AUTH_EMAIL_SMTP_ENABLED: 'true'
         SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED: 'true'
-      run: SUPABASE_AUTH_SITE_URL="$AUTH_SITE_URL" supabase config push --yes
+      run: |
+        SUPABASE_AUTH_SITE_URL="$AUTH_SITE_URL" SUPABASE_AUTH_CAPTCHA_ENABLED="$CAPTCHA_ENABLED" supabase config push --yes
     # CLI 3.x targets the LOCAL database by default; --remote targets the linked project.
     - name: Push migrations
       shell: bash
@@ -117,3 +144,9 @@ runs:
         else
           echo "::warning::Could not write Vault storage_cleanup_url ($(head -c 300 "$RUNNER_TEMP/storage-url.out" 2>/dev/null)). The tick will not ping storage-cleanup until it is set."
         fi
+    # Story 7.3: the pushed Auth rate limits must now match config.toml on the hosted project. A
+    # warning here; the prod deploy job checks again in fail mode after the app deploy, so a
+    # mismatch flags the run without stopping it halfway.
+    - name: Check the hosted Auth rate limits
+      shell: bash
+      run: bash scripts/check-auth-rate-limits.sh warn

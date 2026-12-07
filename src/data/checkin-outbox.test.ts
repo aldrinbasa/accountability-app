@@ -460,3 +460,61 @@ describe('review fixes', () => {
     expect(await outbox.countWaiting()).toBe(2)
   })
 })
+
+describe('the daily check-in cap (Story 7.3)', () => {
+  const RETRY_AT = '2026-11-19T00:00:00.000Z'
+
+  function capped() {
+    const backend = fakeSender()
+    backend.postCheckin.mockRejectedValueOnce(
+      new BackendError('rate_limited', 'rate_limited', JSON.stringify({ retry_at: RETRY_AT })),
+    )
+    return backend
+  }
+
+  it('holds the photo until the server time, keeps it, and does not count a failed send', async () => {
+    const { outbox } = start({ backend: capped() })
+    await outbox.enqueue(entry('k1'))
+    expect(await outbox.firstAttempt('k1')).toBe('waiting')
+
+    const stored = await getOutboxEntry('k1')
+    expect(stored?.photos).not.toBeNull()
+    expect(stored?.rejection).toBeNull()
+    expect(stored?.heldUntil).toBe(Date.parse(RETRY_AT))
+    expect(stored?.nextAttemptAt).toBe(Date.parse(RETRY_AT))
+    expect(stored?.attempts).toBe(0)
+    expect(stored?.uploaded).toEqual([1080, 360])
+    await until(
+      () => outbox.getSnapshot().items[0]?.heldUntil === Date.parse(RETRY_AT),
+      'the held item',
+    )
+  })
+
+  it('Retry does not send a held photo early', async () => {
+    const backend = capped()
+    const { outbox } = start({ backend })
+    await outbox.enqueue(entry('k1'))
+    await outbox.firstAttempt('k1')
+    expect(backend.postCheckin).toHaveBeenCalledTimes(1)
+
+    outbox.retry()
+    // A second photo proves a pass ran after Retry: it goes, the held one stays.
+    await outbox.enqueue(entry('k2'))
+    expect(await outbox.firstAttempt('k2')).toBe('sent')
+    expect(backend.postCheckin.mock.calls.map(([input]) => input.id)).toEqual(['k1', 'k2'])
+    expect((await getOutboxEntry('k1'))?.nextAttemptAt).toBe(Date.parse(RETRY_AT))
+  })
+
+  it('after the hold it posts again (without uploading again) and the entry goes', async () => {
+    const backend = capped()
+    const { outbox } = start({ backend })
+    await outbox.enqueue(entry('k1'))
+    await outbox.firstAttempt('k1')
+
+    now = Date.parse(RETRY_AT) + 1_000
+    outbox.kick()
+    await until(async () => (await getOutboxEntry('k1')) === undefined, 'the entry to be sent')
+    expect(backend.postCheckin).toHaveBeenCalledTimes(2)
+    expect(backend.uploadCheckinPhoto).toHaveBeenCalledTimes(2)
+  })
+})

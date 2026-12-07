@@ -53,6 +53,10 @@ function toAuthError(error: unknown, rejected: AuthErrorCode = 'unknown'): AuthE
     if (error.status === 429 || error.code?.startsWith('over_')) {
       return new AuthError('rate_limited', error.message)
     }
+    // Story 7.3: Auth refused the captcha token (400 `captcha_failed`).
+    if (error.code === 'captcha_failed') {
+      return new AuthError('captcha_failed', error.message)
+    }
     if (
       rejected !== 'unknown' &&
       (error.code === 'otp_expired' || error.status === 403 || error.status === 401)
@@ -93,10 +97,15 @@ export const authAdapter: Pick<BackendPort, AuthArea> = {
     return () => data.subscription.unsubscribe()
   },
 
-  async sendEmailCode(email, redirectTo) {
+  async sendEmailCode(email, redirectTo, captchaToken) {
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: redirectTo, shouldCreateUser: true },
+      options: {
+        emailRedirectTo: redirectTo,
+        shouldCreateUser: true,
+        // Story 7.3: only when the captcha is on (Auth ignores a missing token while it is off).
+        ...(captchaToken ? { captchaToken } : {}),
+      },
     })
     if (error) throw toAuthError(error)
   },

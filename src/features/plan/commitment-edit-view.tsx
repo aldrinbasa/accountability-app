@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { CUSTOM_ACTIVITY_ICON, presetIcon } from '@/domain/activities'
-import { backendErrorCode } from '@/domain/error-codes'
+import { backendErrorCode, RATE_LIMITED_COPY } from '@/domain/error-codes'
 import {
   changesNote,
   commitmentEditForm,
@@ -200,6 +200,7 @@ function CommitmentEditForm({
   const [savedTimes, setSavedTimes] = useState<string[] | null>(() =>
     openedTimes ? [...openedTimes] : null,
   )
+  const [remindersLimited, setRemindersLimited] = useState(false)
   const [reminders, setReminderEntries] = useState<ReminderEntry[]>(() =>
     reminderEntries(savedTimes ?? []),
   )
@@ -250,6 +251,11 @@ function CommitmentEditForm({
       setRemindersOnly(
         planDone.current !== null && (plan === null || planDone.current === JSON.stringify(plan)),
       )
+      // Story 7.3: more than 10 reminders: a Field error on Reminders.
+      if (code === 'rate_limited') {
+        setRemindersLimited(true)
+        return null
+      }
       // not_member: set_reminders after the member left the group (or the habit is gone).
       if (code === 'commitment_ended' || code === 'not_found' || code === 'not_member') {
         return 'ended'
@@ -446,6 +452,7 @@ function CommitmentEditForm({
             entries={reminders}
             onChange={(next) => {
               setReminderEntries(next)
+              setRemindersLimited(false)
               flow.reset()
             }}
             note={reminderNote({
@@ -454,6 +461,7 @@ function CommitmentEditForm({
               target: form.target,
             })}
             autoFocus={focusReminders}
+            error={remindersLimited ? RATE_LIMITED_COPY.reminder : undefined}
           />
         )}
       </div>

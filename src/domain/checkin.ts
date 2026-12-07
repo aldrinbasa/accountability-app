@@ -94,6 +94,12 @@ export const CHECKIN_PHOTO_SIZES: readonly CheckinPhotoSize[] = [1080, 360]
 /** WebP quality for check-in photos (0 to 1). */
 export const CHECKIN_PHOTO_QUALITY = 0.8
 
+/** Story 7.3: the `checkins` bucket's size limit (1 MB); the 1080 px rendition must fit under it. */
+export const CHECKIN_PHOTO_MAX_BYTES = 1_048_576
+
+/** Story 7.3: the qualities the 1080 px rendition is encoded again at, in order, while over 1 MB. */
+export const CHECKIN_PHOTO_FALLBACK_QUALITIES = [0.7, 0.6] as const
+
 /** `checkins/{group_id}/{checkin_id}/{1080|360}.webp`, inside the `checkins` bucket. */
 export function checkinPhotoPath(groupId: string, checkinId: string, size: CheckinPhotoSize) {
   return `${groupId}/${checkinId}/${size}.webp`

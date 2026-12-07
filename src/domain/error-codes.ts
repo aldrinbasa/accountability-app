@@ -57,13 +57,27 @@ export const ERROR_COPY = {
   freeze_pending: 'There is already a freeze request on that session.',
   fake_ruling_miss: "The group said that check-in doesn't count, so this miss can't be frozen.",
   target_met: "That week's target is already met, so there's nothing to freeze.",
-  // Story 6.4 (reminders). `not_member` and `commitment_ended` keep their copy above.
-  rate_limited: "That's the most reminders one habit or task can have: 10.",
+  // Story 6.4 (reminders), copy changed by Story 7.3 (AC, 2026-11-21). The other actions that raise
+  // `rate_limited` word it in RATE_LIMITED_COPY below.
+  rate_limited: '10 reminders is the max for one habit.',
   // Story 6.8 (notification settings).
   invalid_type: "That kind of notification can't be switched off here.",
 } as const
 
 export type RpcErrorCode = keyof typeof ERROR_COPY
+
+/**
+ * Story 7.3: `rate_limited` worded per action (the caps live in SQL `private.rate_cap`). The
+ * check-in's line names the held photo, so it lives in src/domain/outbox.ts (`heldBannerText`).
+ */
+export const RATE_LIMITED_COPY = {
+  /** Toast on "Make a new one" (`create_invite`, more than 20 open invites). */
+  invite: "That's 20 open invites. Let some expire first.",
+  /** Field error in the Plan sheet (`set_reminders`, more than 10). */
+  reminder: ERROR_COPY.rate_limited,
+  /** Inline retry area of the question-it confirm Sheet (`create_challenge`, 20 in 24 h). */
+  challenge: "That's 20 questioned check-ins today. Try again tomorrow.",
+} as const
 
 export function isRpcErrorCode(value: unknown): value is RpcErrorCode {
   return typeof value === 'string' && Object.hasOwn(ERROR_COPY, value)

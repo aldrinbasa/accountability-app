@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  CHECKIN_PHOTO_FALLBACK_QUALITIES,
+  CHECKIN_PHOTO_MAX_BYTES,
   CHECKIN_PHOTO_QUALITY,
   normalizeCaption,
   type CheckinPhotoSize,
@@ -74,12 +76,30 @@ export interface PostTarget {
 /** "Posting…" waits at most this long for the first send before the camera closes. */
 export const POSTING_LIMIT_MS = 15_000
 
+/**
+ * Story 7.3: the 1080 px rendition at about 0.8 quality, encoded again at 0.7, then 0.6, while it is
+ * over the bucket's 1 MB limit. Still too big: rejects, so the post takes the normal send-failure
+ * path (nothing is queued, the preview stays with Retry).
+ */
+export async function encodeFullRendition(
+  encoder: ImageEncodePort,
+  canvas: HTMLCanvasElement,
+): Promise<Blob> {
+  let full = await encoder.encodeWebp(canvas, 1080, CHECKIN_PHOTO_QUALITY)
+  for (const quality of CHECKIN_PHOTO_FALLBACK_QUALITIES) {
+    if (full.size <= CHECKIN_PHOTO_MAX_BYTES) return full
+    full = await encoder.encodeWebp(canvas, 1080, quality)
+  }
+  if (full.size > CHECKIN_PHOTO_MAX_BYTES) throw new Error('photo_too_large')
+  return full
+}
+
 /** Encodes both renditions once per photo (1080 then 360, long edge, about 0.8 quality). */
 async function encodeRenditions(
   encoder: ImageEncodePort,
   canvas: HTMLCanvasElement,
 ): Promise<Record<CheckinPhotoSize, OutboxPhoto>> {
-  const full = await encoder.encodeWebp(canvas, 1080, CHECKIN_PHOTO_QUALITY)
+  const full = await encodeFullRendition(encoder, canvas)
   const small = await encoder.encodeWebp(canvas, 360, CHECKIN_PHOTO_QUALITY)
   return { 1080: await toOutboxPhoto(full), 360: await toOutboxPhoto(small) }
 }

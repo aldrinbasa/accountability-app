@@ -20,7 +20,11 @@ export const OUTBOX_TERMINAL_CODES = [
 
 export type OutboxRejectionCode = (typeof OUTBOX_TERMINAL_CODES)[number]
 
-/** Whether a failed send is final. Everything else (`network`, `unknown`, `photo_missing`) retries. */
+/**
+ * Whether a failed send is final. Everything else (`network`, `unknown`, `photo_missing`) retries;
+ * `rate_limited` (Story 7.3, the daily check-in cap) holds the photo until the member's next local
+ * midnight, then retries.
+ */
 export function isTerminalPostError(code: BackendErrorCode): code is OutboxRejectionCode {
   return (OUTBOX_TERMINAL_CODES as readonly string[]).includes(code)
 }
@@ -50,6 +54,12 @@ export interface OutboxItem {
   attempts: number
   /** Set once the server answered with a terminal code; the entry then only shows its banner. */
   rejection: OutboxRejection | null
+  /**
+   * Story 7.3: `Date.now()`-style time until which the daily check-in cap holds this photo (the
+   * server's next member-local midnight). Null or absent when not held; entries stored before 7.3
+   * have no field.
+   */
+  heldUntil?: number | null
 }
 
 export const OUTBOX_BACKOFF_BASE_MS = 5_000
@@ -141,6 +151,45 @@ export function rejectionBannerText(
     return "Too late for last week. That week has locked, so this photo can't count."
   }
   return `Couldn't post your ${title} photo: ${REJECTION_REASONS[rejection.code]}.`
+}
+
+// The numbers in this copy and in RATE_LIMITED_COPY (src/domain/error-codes.ts) follow
+// `private.rate_cap` in SQL: change both together.
+/** Story 7.3: the held photo's Banner: "That's 30 check-ins today, the daily max. Your Gym photo will try again tomorrow." */
+export function heldBannerText(title: string): string {
+  return `That's 30 check-ins today, the daily max. Your ${title} photo will try again tomorrow.`
+}
+
+/**
+ * Whether the daily check-in cap still holds this entry at `now` (Story 7.3). Once its time has
+ * passed it is an ordinary waiting photo again (Banner and Retry), even before the next send.
+ */
+export function isHeld(item: Pick<OutboxItem, 'heldUntil'>, now: number): boolean {
+  return item.heldUntil !== undefined && item.heldUntil !== null && item.heldUntil > now
+}
+
+/** Without a readable `retry_at`, a held photo tries again after this long. */
+export const OUTBOX_HOLD_FALLBACK_MS = 60 * 60_000
+
+/**
+ * Story 7.3: when a `rate_limited` post may try again, from the error's DETAIL
+ * `{"retry_at": <ISO>}` (the member's next local midnight, computed by the server); a missing,
+ * unreadable or past time falls back to `now + 1 h`.
+ */
+export function holdUntil(detail: string | null, now: number): number {
+  if (detail) {
+    try {
+      const parsed: unknown = JSON.parse(detail)
+      if (typeof parsed === 'object' && parsed !== null) {
+        const retryAt = (parsed as Record<string, unknown>).retry_at
+        const at = typeof retryAt === 'string' ? Date.parse(retryAt) : Number.NaN
+        if (!Number.isNaN(at) && at > now) return at
+      }
+    } catch {
+      // Not JSON: the fallback below.
+    }
+  }
+  return now + OUTBOX_HOLD_FALLBACK_MS
 }
 
 /** The sign-out confirm's line for `count` waiting photos. */

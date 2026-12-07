@@ -1,5 +1,5 @@
 import type { BackendErrorCode } from '@/domain/error-codes'
-import { errorCopy } from '@/domain/error-codes'
+import { errorCopy, RATE_LIMITED_COPY } from '@/domain/error-codes'
 import { feedTitle, type FeedCheckin, type FeedRuling, type FeedViewer } from '@/domain/feed'
 import { formatLockTime } from '@/domain/time-zones'
 import { timeLeft, timeLeftCaps, timeLeftSpoken } from '@/domain/countdown'
@@ -127,9 +127,10 @@ export function challengeSheetMeta(memberCount: number): string | null {
 /**
  * Why a challenge did not go through, besides offline and a plain failure (no Retry for these):
  * `gone` (already challenged, past 24 h, week locked, or `not_member`: the check-in's owner left;
- * a challenger who left meets it only with a stale cache), `own`, `waiting` (alone in the group).
+ * a challenger who left meets it only with a stale cache), `own`, `waiting` (alone in the group),
+ * `limited` (Story 7.3: 20 challenges in 24 h, `rate_limited`).
  */
-export type ChallengeFailure = 'gone' | 'own' | 'waiting'
+export type ChallengeFailure = 'gone' | 'own' | 'waiting' | 'limited'
 
 /** A rejected `create_challenge` as a flow failure; anything unmapped is a plain `failed`. */
 export function challengeFailure(code: BackendErrorCode): ChallengeFailure | 'failed' {
@@ -143,6 +144,8 @@ export function challengeFailure(code: BackendErrorCode): ChallengeFailure | 'fa
       return 'own'
     case 'group_waiting':
       return 'waiting'
+    case 'rate_limited':
+      return 'limited'
     default:
       return 'failed'
   }
@@ -157,6 +160,8 @@ export function challengeFailureText(failure: ChallengeFailure): string {
       return errorCopy('own_checkin')
     case 'waiting':
       return errorCopy('group_waiting')
+    case 'limited':
+      return RATE_LIMITED_COPY.challenge
   }
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CUSTOM_ACTIVITY_ICON, presetIcon } from '@/domain/activities'
-import { backendErrorCode, errorCopy } from '@/domain/error-codes'
+import { backendErrorCode, errorCopy, RATE_LIMITED_COPY } from '@/domain/error-codes'
 import {
   formatShortDate,
   PLAN_COPY,
@@ -143,6 +143,7 @@ function TaskEditForm({
   const [savedTimes, setSavedTimes] = useState<string[] | null>(() =>
     openedTimes ? [...openedTimes] : null,
   )
+  const [remindersLimited, setRemindersLimited] = useState(false)
   const [reminders, setReminderEntries] = useState<ReminderEntry[]>(() =>
     reminderEntries(savedTimes ?? []),
   )
@@ -188,6 +189,11 @@ function TaskEditForm({
           ? renamed.current
           : null,
       )
+      // Story 7.3: more than 10 reminders: a Field error on Reminders.
+      if (code === 'rate_limited') {
+        setRemindersLimited(true)
+        return null
+      }
       if (code === 'task_locked' || code === 'commitment_ended') return 'locked'
       if (code === 'not_found' || code === 'not_member') return 'gone'
       // invalid_plan can only come from a rename that did not save yet.
@@ -290,9 +296,11 @@ function TaskEditForm({
             entries={reminders}
             onChange={(next) => {
               setReminderEntries(next)
+              setRemindersLimited(false)
               flow.reset()
             }}
             note={reminderNote({ kind: 'task', deadline: task.deadline })}
+            error={remindersLimited ? RATE_LIMITED_COPY.reminder : undefined}
             autoFocus={focusReminders}
           />
         ) : null}

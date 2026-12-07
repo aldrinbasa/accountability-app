@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { isAuthError, isValidEmail } from '@/domain/auth'
-import { AUTH_COPY } from '@/domain/auth-errors'
+import { AUTH_COPY, sendErrorCopy } from '@/domain/auth-errors'
 import { signInRedirectUrl } from '@/domain/next-path'
 import { useAuthActions } from '@/data/auth-session'
+import { useCaptcha } from '@/data/captcha-context'
 import {
   peekPendingNext,
   readPendingSignIn,
@@ -54,6 +55,8 @@ export function SignInScreen() {
   const location = useLocation()
   const navigate = useNavigate()
   const actions = useAuthActions()
+  const captcha = useCaptcha()
+  const captchaRef = useRef<HTMLDivElement>(null)
   const [incoming] = useState(() => readIncoming(location.search))
 
   const [email, setEmail] = useState(() => readPendingSignIn()?.email ?? '')
@@ -143,18 +146,28 @@ export function SignInScreen() {
 
     setSending(true)
     setEmailError(null)
+    // Story 7.3: a fresh Turnstile token per tap when the captcha is on.
+    let captchaToken: string | undefined
+    if (captcha.enabled) {
+      try {
+        if (!captchaRef.current) throw new Error('captcha_container_missing')
+        captchaToken = await captcha.getToken(captchaRef.current)
+      } catch {
+        setSending(false)
+        return failEmail(AUTH_COPY.captchaFailed)
+      }
+    }
     try {
       await actions.sendEmailCode(
         value,
         signInRedirectUrl(window.location.origin, peekPendingNext()),
+        captchaToken,
       )
       savePendingSignIn({ email: value, sentAt: Date.now() })
       void navigate('/signin/code')
     } catch (error) {
       setSending(false)
-      failEmail(
-        isAuthError(error) && error.code === 'network' ? AUTH_COPY.offline : AUTH_COPY.sendFailed,
-      )
+      failEmail(sendErrorCopy(error))
     }
   }
 
@@ -239,6 +252,8 @@ export function SignInScreen() {
             ) : undefined
           }
         />
+        {/* Story 7.3: the Turnstile widget (invisible unless Cloudflare asks for a tap). */}
+        {captcha.enabled ? <div ref={captchaRef} data-component="captcha" /> : null}
         <Button type="submit" variant="primary" fullWidth busy={sending} busyLabel="Sending…">
           Send code
         </Button>

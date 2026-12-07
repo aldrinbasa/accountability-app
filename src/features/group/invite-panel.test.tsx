@@ -164,6 +164,24 @@ describe('Invite panel', () => {
     expect(await within(panel).findByText('NEW1AB')).toBeInTheDocument()
   })
 
+  it('"Make a new one" at 20 open invites shows the cap toast, no Inline retry (Story 7.3)', async () => {
+    const user = userEvent.setup()
+    const backend = createFakeBackend()
+    vi.mocked(backend.createInvite)
+      .mockResolvedValueOnce({ code: 'OLDCDE', expiresAt: '2020-01-01T00:00:00.000Z' })
+      .mockRejectedValueOnce(new BackendError('rate_limited'))
+    renderRoutes(['/me/groups/group-1'], backend)
+    const panel = await findPanel()
+    await user.click(await within(panel).findByRole('button', { name: 'Make a new one' }))
+    await vi.waitFor(() =>
+      expect(toast.showToast).toHaveBeenCalledWith(
+        "That's 20 open invites. Let some expire first.",
+        { variant: 'error' },
+      ),
+    )
+    expect(within(panel).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('turns expired in place when expires_at passes while shown', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(Date.parse(TEST_INVITE.expiresAt) - 5_000)

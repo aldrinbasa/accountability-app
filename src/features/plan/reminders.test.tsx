@@ -166,6 +166,24 @@ describe('Reminders field (Plan sheet, add)', () => {
     expect(toast.showToast).toHaveBeenCalledTimes(1)
   })
 
+  it('more than 10 reminders (rate_limited) shows the Field error under Reminders (Story 7.3)', async () => {
+    const backend = createFakeBackend()
+    vi.mocked(backend.setReminders).mockRejectedValueOnce(new BackendError('rate_limited'))
+    const { user, dialog } = await openAdd(backend)
+    await user.click(within(dialog).getByRole('radio', { name: 'Run' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Monday' }))
+    const input = await addTime(user, dialog, '07:00')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    const error = await within(field(dialog)).findByRole('alert')
+    expect(error).toHaveTextContent('10 reminders is the max for one habit.')
+    expect(input.getAttribute('aria-describedby')).toContain(error.id)
+    expect(within(dialog).queryByText(/reminders aren't/)).not.toBeInTheDocument()
+
+    // Editing the reminders clears it.
+    fireEvent.change(input, { target: { value: '08:00' } })
+    await waitFor(() => expect(within(field(dialog)).queryByRole('alert')).not.toBeInTheDocument())
+  })
+
   it('after a failed reminders save, a changed time and Save send only the reminders', async () => {
     const backend = createFakeBackend()
     vi.mocked(backend.setReminders).mockRejectedValueOnce(new BackendError('unknown'))

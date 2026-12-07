@@ -41,12 +41,14 @@ import type { TimeZoneState } from '@/domain/time-zones'
 import type { TodayItem, TodaySummary } from '@/domain/today'
 import type { WinnerWeek } from '@/domain/winner'
 import type { BackendPort } from '@/ports/backend-port'
+import type { CaptchaPort } from '@/ports/captcha-port'
 import type { CameraPort } from '@/ports/camera-port'
 import type { ImageEncodePort } from '@/ports/image-encode-port'
 import { BackendProvider } from '@/data/backend-context'
 import { PushPortContext } from '@/data/push'
 import type { PushPort } from '@/ports/push-port'
 import { createFakePush } from '@/test/fake-push'
+import { CaptchaContext } from '@/data/captcha-context'
 import { ImageEncoderContext } from '@/data/image-encoder-context'
 import { INSTALLED_KEY } from '@/data/install-state'
 import { routes } from '@/app/router'
@@ -1365,13 +1367,17 @@ export function withBackend(
   camera: CameraPort = createFakeCamera(),
   encoder: ImageEncodePort = createFakeEncoder(),
   push: PushPort = createFakePush(),
+  captcha?: CaptchaPort,
 ) {
   return (
     <QueryClientProvider client={queryClient}>
       <PushPortContext.Provider value={push}>
         <BackendProvider backend={backend} onSignedOut={onSignedOut}>
           <ImageEncoderContext.Provider value={encoder}>
-            <CameraPortContext.Provider value={camera}>{children}</CameraPortContext.Provider>
+            <CameraPortContext.Provider value={camera}>
+              {/* Story 7.3: without a captcha the sign-in screens run with the captcha off. */}
+              <CaptchaContext.Provider value={captcha ?? null}>{children}</CaptchaContext.Provider>
+            </CameraPortContext.Provider>
           </ImageEncoderContext.Provider>
         </BackendProvider>
       </PushPortContext.Provider>
@@ -1390,6 +1396,7 @@ export function renderRoutes(
     camera?: CameraPort
     encoder?: ImageEncodePort
     push?: PushPort
+    captcha?: CaptchaPort
   } = {},
 ) {
   const router = createMemoryRouter(routes, { initialEntries, initialIndex: options.initialIndex })
@@ -1403,6 +1410,7 @@ export function renderRoutes(
       options.camera,
       options.encoder,
       options.push,
+      options.captcha,
     ),
   )
   return { router, backend, queryClient, ...utils }

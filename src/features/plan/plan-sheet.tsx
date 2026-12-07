@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { ActivitySelection, ScheduleType } from '@/domain/activities'
-import { errorCopy } from '@/domain/error-codes'
+import { errorCopy, RATE_LIMITED_COPY } from '@/domain/error-codes'
 import { MY_PLAN_COPY } from '@/domain/my-plan'
 import {
   reminderNote,
@@ -231,6 +231,8 @@ function CommitmentFormView({ groupId, onDirtyChange, onSaved }: CommitmentFormV
 
   const [form, setForm] = useState<CommitmentForm>(EMPTY_FORM)
   const [reminders, setReminderEntries] = useState<ReminderEntry[]>([])
+  // Story 7.3: set_reminders answered rate_limited (more than 10): a Field error on Reminders.
+  const [remindersLimited, setRemindersLimited] = useState(false)
   // The habit was added but its reminders failed: Retry and Save only send the reminders, and
   // the habit's fields stay as saved (inert) with a failure line that says so.
   const added = useRef<{ result: AddCommitmentResult; plan: AddCommitmentInput } | null>(null)
@@ -263,6 +265,10 @@ function CommitmentFormView({ groupId, onDirtyChange, onSaved }: CommitmentFormV
       if (live) onSaved()
     },
     onError: (code, { plan: input }) => {
+      if (code === 'rate_limited') {
+        setRemindersLimited(true)
+        return null
+      }
       // Only the reminders failed (the habit is saved): Retry sends them again.
       if (added.current !== null) return 'failed'
       if (code === 'schedule_type_locked') {
@@ -493,9 +499,11 @@ function CommitmentFormView({ groupId, onDirtyChange, onSaved }: CommitmentFormV
           entries={reminders}
           onChange={(next) => {
             setReminderEntries(next)
+            setRemindersLimited(false)
             flow.reset()
           }}
           note={reminderNote({ kind: 'commitment', scheduleType, target: form.target })}
+          error={remindersLimited ? RATE_LIMITED_COPY.reminder : undefined}
         />
 
         {preview.data ? (

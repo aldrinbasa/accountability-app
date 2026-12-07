@@ -82,7 +82,7 @@ export function useAuthSession(): AuthSession {
 }
 
 export interface AuthActions {
-  sendEmailCode(email: string, redirectTo: string): Promise<void>
+  sendEmailCode(email: string, redirectTo: string, captchaToken?: string): Promise<void>
   signInWithGoogle(redirectTo: string): Promise<void>
   verifyEmailCode(email: string, code: string): Promise<AuthUser>
   verifyEmailLink(tokenHash: string): Promise<AuthUser>
@@ -101,7 +101,11 @@ export function useAuthActions(): AuthActions {
   const push = useContext(PushPortContext)
   return useMemo<AuthActions>(
     () => ({
-      sendEmailCode: (email, redirectTo) => backend.sendEmailCode(email, redirectTo),
+      // The token only when the captcha is on (Story 7.3).
+      sendEmailCode: (email, redirectTo, captchaToken) =>
+        captchaToken === undefined
+          ? backend.sendEmailCode(email, redirectTo)
+          : backend.sendEmailCode(email, redirectTo, captchaToken),
       signInWithGoogle: (redirectTo) => backend.signInWithGoogle(redirectTo),
       async verifyEmailCode(email, code) {
         const user = await backend.verifyEmailCode(email, code)

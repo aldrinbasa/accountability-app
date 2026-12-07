@@ -93,6 +93,34 @@ describe('supabaseBackendAdapter error mapping', () => {
     )
   })
 
+  it('400 captcha_failed → captcha_failed (Story 7.3)', async () => {
+    auth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: new AuthApiError('captcha protection: request disallowed', 400, 'captcha_failed'),
+    })
+    expect(
+      await codeOf(adapter.sendEmailCode('jo@example.com', 'https://a.test/signin', 'tok')),
+    ).toBe('captcha_failed')
+  })
+
+  it('passes the captcha token as captchaToken only when given (Story 7.3)', async () => {
+    auth.signInWithOtp.mockResolvedValue({ data: {}, error: null })
+    await adapter.sendEmailCode('jo@example.com', 'https://a.test/signin', 'tok-1')
+    expect(auth.signInWithOtp).toHaveBeenLastCalledWith({
+      email: 'jo@example.com',
+      options: {
+        emailRedirectTo: 'https://a.test/signin',
+        shouldCreateUser: true,
+        captchaToken: 'tok-1',
+      },
+    })
+    await adapter.sendEmailCode('jo@example.com', 'https://a.test/signin')
+    expect(auth.signInWithOtp).toHaveBeenLastCalledWith({
+      email: 'jo@example.com',
+      options: { emailRedirectTo: 'https://a.test/signin', shouldCreateUser: true },
+    })
+  })
+
   it('a fetch that never got a response (status 0) → network', async () => {
     auth.signInWithOtp.mockResolvedValue({
       data: {},

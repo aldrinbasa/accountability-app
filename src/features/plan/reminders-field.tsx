@@ -10,6 +10,7 @@ import {
 } from '@/domain/reminders'
 import { useMyReminders } from '@/data/reminders'
 import { Button } from '@/ui/button'
+import { FieldError } from '@/ui/field-error'
 import { IconButton } from '@/ui/icon-button'
 import { InlineRetry } from '@/ui/inline-retry'
 import { TimeField } from '@/ui/time-field'
@@ -38,6 +39,8 @@ export interface RemindersFieldProps {
   note: string
   /** Opened from My reminders: scroll here and focus the first Time field (else "Add a reminder"). */
   autoFocus?: boolean
+  /** Story 7.3: a Field error under the field (`set_reminders` answered `rate_limited`). */
+  error?: string
 }
 
 /**
@@ -53,10 +56,12 @@ export function RemindersField({
   onChange,
   note,
   autoFocus = false,
+  error,
 }: RemindersFieldProps) {
   const ids = useId()
   const labelId = `${ids}-label`
   const noteId = `${ids}-note`
+  const errorId = `${ids}-error`
   const { state, requestPushPermission, prompt } = usePushPermission()
   const saved = useMyReminders().data
   const asked = useRef(false)
@@ -133,7 +138,7 @@ export function RemindersField({
             value={entry.value}
             emptyText={REMINDER_COPY.pickTime}
             onChange={(value) => setValue(entry.key, value)}
-            describedBy={noteId}
+            describedBy={error ? `${noteId} ${errorId}` : noteId}
             trailing={
               <IconButton
                 icon={X}
@@ -152,6 +157,7 @@ export function RemindersField({
       <p id={noteId} className="type-meta text-muted" data-reminder-note="">
         {note}
       </p>
+      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
       {prompt}
     </div>
   )

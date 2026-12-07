@@ -111,6 +111,51 @@ describe('the outbox on Today', () => {
   })
 })
 
+describe('the daily check-in cap on Today (Story 7.3)', () => {
+  it('a held photo shows its own Banner, not the waiting one, and is not sent before its time', async () => {
+    const tomorrow = Date.now() + 6 * 60 * 60_000
+    await putOutboxEntry(
+      waitingEntry('held', { heldUntil: tomorrow, nextAttemptAt: tomorrow, uploaded: [1080, 360] }),
+    )
+    const backend = createFakeBackend()
+    renderRoutes(['/today'], backend)
+    expect(
+      await screen.findByText(
+        "That's 30 check-ins today, the daily max. Your Gym photo will try again tomorrow.",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/photo waiting to send/)).not.toBeInTheDocument()
+    expect(backend.postCheckin).not.toHaveBeenCalled()
+  })
+
+  it('a post the server caps lands in the held Banner with the photo kept', async () => {
+    const backend = createFakeBackend()
+    const { BackendError } = await import('@/domain/error-codes')
+    const retryAt = new Date(Date.now() + 3 * 60 * 60_000).toISOString()
+    vi.mocked(backend.postCheckin).mockRejectedValueOnce(
+      new BackendError('rate_limited', 'rate_limited', JSON.stringify({ retry_at: retryAt })),
+    )
+    await putOutboxEntry(waitingEntry('k1'))
+    renderRoutes(['/today'], backend)
+    expect(
+      await screen.findByText(
+        "That's 30 check-ins today, the daily max. Your Gym photo will try again tomorrow.",
+      ),
+    ).toBeInTheDocument()
+    const stored = await getOutboxEntry('k1')
+    expect(stored?.photos).not.toBeNull()
+    expect(stored?.heldUntil).toBe(Date.parse(retryAt))
+  })
+  it('a photo whose hold has passed shows as waiting again (not "tomorrow")', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    const passed = Date.now() - 60_000
+    await putOutboxEntry(waitingEntry('was-held', { heldUntil: passed, nextAttemptAt: passed }))
+    renderRoutes(['/today'], createFakeBackend())
+    expect(await screen.findByText(/^1 photo waiting to send · Gym/)).toBeInTheDocument()
+    expect(screen.queryByText(/the daily max/)).not.toBeInTheDocument()
+  })
+})
+
 describe('the update guard', () => {
   it('holds the "Update ready" toast while the outbox uploads, then lets it show', async () => {
     await putOutboxEntry(waitingEntry('k1'))
