@@ -1,6 +1,6 @@
 // Database access for storage-cleanup (Story 7.1) over the function's direct connection
 // (SUPABASE_DB_URL, provided to every hosted Edge Function). Only the private functions of
-// migration 20270102000000_storage_cleanup.sql are called.
+// migrations 20270102000000_storage_cleanup.sql and 20270103000000_delete_account.sql are called.
 import postgres from 'postgres'
 
 export interface DeletionRow {
@@ -8,6 +8,9 @@ export interface DeletionRow {
   bucket: string
   path: string
   attempts: number
+  /** `object`: a Storage object. `auth_user` (Story 7.2): the Auth user `userId`, claimed last. */
+  kind: 'object' | 'auth_user'
+  userId: string | null
 }
 
 export interface Store {
@@ -37,7 +40,7 @@ export function createPostgresStore(databaseUrl: string): Store {
     },
     async claim(limit) {
       return await sql<DeletionRow[]>`
-        select id::text, bucket, path, attempts
+        select id::text, bucket, path, attempts, kind, user_id::text as "userId"
         from private.claim_storage_deletions(${limit}::int)`
     },
     async finish(id, error) {

@@ -1,6 +1,8 @@
 // storage-cleanup request handling (Story 7.1, AD-7, AD-16): secret check, then claim due
 // storage_deletions rows and delete their objects through the Storage API, 100 paths per bucket
-// per call. Dependencies are injected so Deno tests run it without a database or network.
+// per call. Story 7.2: an `auth_user` row (claimed only after that user's object rows are done)
+// deletes the Auth user through the admin API. Dependencies are injected so Deno tests run it
+// without a database or network.
 import { ALLOWED_BUCKETS, type StorageClient } from './storage.ts'
 import type { DeletionRow, Store } from './store.ts'
 
@@ -13,6 +15,8 @@ export const CHUNK_SIZE = 100
 export const BUDGET_MS = 20_000
 /** The Vault secret's shape (64 hex characters, migration 20270102000000_storage_cleanup.sql). */
 const SECRET_SHAPE = /^[0-9a-f]{64}$/
+/** An Auth user id (a UUID); anything else is never sent to the admin API. */
+const USER_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const NO_DATABASE_LOG = 'storage-cleanup: SUPABASE_DB_URL missing; nothing deleted'
 export const NO_STORAGE_LOG =
@@ -93,9 +97,10 @@ export function isSafePath(path: string): boolean {
 }
 
 /**
- * Deletes the rows' objects, 100 paths per bucket per call. Returns each row's outcome: null when
- * its object is gone now (deleted, or already gone), else the error. Rows for a bucket outside the
- * allow-list or with an unsafe path are never sent to Storage.
+ * Deletes the rows' objects, 100 paths per bucket per call, and the Auth user of each `auth_user`
+ * row (one admin call each). Returns each row's outcome: null when its object or user is gone now
+ * (deleted, or already gone), else the error. Rows for a bucket outside the allow-list or with an
+ * unsafe path are never sent to Storage; an `auth_user` row without a UUID is never sent to Auth.
  */
 export async function deleteRows(
   rows: DeletionRow[],
@@ -104,7 +109,14 @@ export async function deleteRows(
   const outcomes = new Map<string, string | null>()
   const byBucket = new Map<string, DeletionRow[]>()
   for (const row of rows) {
-    if (!ALLOWED_BUCKETS.has(row.bucket)) {
+    if (row.kind === 'auth_user') {
+      if (!row.userId || !USER_ID_SHAPE.test(row.userId)) {
+        outcomes.set(row.id, 'invalid user id')
+      } else {
+        const result = await storage.deleteUser(row.userId)
+        outcomes.set(row.id, result.ok ? null : result.error)
+      }
+    } else if (!ALLOWED_BUCKETS.has(row.bucket)) {
       outcomes.set(row.id, `bucket not allowed: ${row.bucket}`)
     } else if (!isSafePath(row.path)) {
       outcomes.set(row.id, 'unsafe path')

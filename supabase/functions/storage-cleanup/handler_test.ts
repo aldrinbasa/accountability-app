@@ -23,6 +23,8 @@ function rowsFor(bucket: string, count: number, offset = 0): DeletionRow[] {
     bucket,
     path: `g/${offset + i}/1080.webp`,
     attempts: 0,
+    kind: 'object' as const,
+    userId: null,
   }))
 }
 
@@ -54,15 +56,27 @@ function fakeStore(rows: DeletionRow[]) {
 
 function fakeStorage(
   result: (bucket: string, paths: string[]) => RemoveResult = () => ({ ok: true }),
+  userResult: (userId: string) => RemoveResult = () => ({ ok: true }),
 ) {
   const calls: { bucket: string; paths: string[] }[] = []
+  const userCalls: string[] = []
   const storage: StorageClient = {
     remove(bucket, paths) {
       calls.push({ bucket, paths })
       return Promise.resolve(result(bucket, paths))
     },
+    deleteUser(userId) {
+      userCalls.push(userId)
+      return Promise.resolve(userResult(userId))
+    },
   }
-  return { storage, calls }
+  return { storage, calls, userCalls }
+}
+
+const USER = '11111111-2222-4333-8444-555555555555'
+
+function authRow(id: string, userId: string | null = USER): DeletionRow {
+  return { id, bucket: 'auth', path: userId ?? '', attempts: 0, kind: 'auth_user', userId }
 }
 
 function deps(store: Store | null, storage: StorageClient | null, logs: string[] = []): Deps {
@@ -216,10 +230,17 @@ Deno.test('rows outside the allowed buckets or with unsafe paths never reach Sto
   const st = fakeStorage()
   const outcomes = await deleteRows(
     [
-      { id: 'a', bucket: 'other', path: 'x/1.webp', attempts: 0 },
-      { id: 'b', bucket: 'checkins', path: '../secret', attempts: 0 },
-      { id: 'c', bucket: 'checkins', path: '/abs.webp', attempts: 0 },
-      { id: 'd', bucket: 'checkins', path: 'g/c/360.webp', attempts: 0 },
+      { id: 'a', bucket: 'other', path: 'x/1.webp', attempts: 0, kind: 'object', userId: null },
+      { id: 'b', bucket: 'checkins', path: '../secret', attempts: 0, kind: 'object', userId: null },
+      { id: 'c', bucket: 'checkins', path: '/abs.webp', attempts: 0, kind: 'object', userId: null },
+      {
+        id: 'd',
+        bucket: 'checkins',
+        path: 'g/c/360.webp',
+        attempts: 0,
+        kind: 'object',
+        userId: null,
+      },
     ],
     st.storage,
   )
@@ -236,4 +257,42 @@ Deno.test('isSafePath', () => {
   assert(!isSafePath('a//b'))
   assert(!isSafePath('a/./b'))
   assert(!isSafePath('a/b/'))
+})
+
+Deno.test(
+  'auth_user row: the Auth user is deleted through the admin API, never Storage',
+  async () => {
+    const st = fakeStorage()
+    const outcomes = await deleteRows([authRow('a1'), ...rowsFor('checkins', 1)], st.storage)
+    assertEquals(st.userCalls, [USER])
+    assertEquals(st.calls.length, 1)
+    assertEquals(st.calls[0].bucket, 'checkins')
+    assertEquals(outcomes.get('a1'), null)
+  },
+)
+
+Deno.test(
+  'auth_user row: a failed admin call is recorded as the error (retried later)',
+  async () => {
+    const st = fakeStorage(undefined, () => ({ ok: false, error: 'Auth answered 500: boom' }))
+    const outcomes = await deleteRows([authRow('a1')], st.storage)
+    assertEquals(outcomes.get('a1'), 'Auth answered 500: boom')
+  },
+)
+
+Deno.test('auth_user row: a missing or malformed user id is never sent to Auth', async () => {
+  const st = fakeStorage()
+  const outcomes = await deleteRows([authRow('a1', null), authRow('a2', '../users')], st.storage)
+  assertEquals(st.userCalls, [])
+  assertEquals(outcomes.get('a1'), 'invalid user id')
+  assertEquals(outcomes.get('a2'), 'invalid user id')
+})
+
+Deno.test('handler: an auth_user row is finished like an object row', async () => {
+  const db = fakeStore([authRow('a1')])
+  const st = fakeStorage()
+  const response = await handleStorageCleanup(request(SECRET), deps(db.store, st.storage))
+  assertEquals(response.status, 200)
+  assertEquals(await response.json(), { deleted: 1, failed: 0 })
+  assertEquals(db.finished.get('a1'), null)
 })

@@ -15,6 +15,11 @@ export type RemoveResult = { ok: true } | { ok: false; error: string }
 
 export interface StorageClient {
   remove(bucket: string, paths: string[]): Promise<RemoveResult>
+  /**
+   * Story 7.2: deletes an Auth user through the admin API (`DELETE /auth/v1/admin/users/{id}`).
+   * `ok` also when the user is already gone (404 `user_not_found`).
+   */
+  deleteUser(userId: string): Promise<RemoveResult>
 }
 
 export function createStorageClient(
@@ -44,7 +49,36 @@ export function createStorageClient(
       if (response.ok || isNotFound(response.status, text)) return { ok: true }
       return { ok: false, error: `Storage answered ${response.status}: ${text}`.slice(0, 500) }
     },
+    async deleteUser(userId) {
+      let response: Response
+      try {
+        response = await fetchFn(`${base}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+          method: 'DELETE',
+          headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+          signal: AbortSignal.timeout(STORAGE_TIMEOUT_MS),
+        })
+      } catch (error) {
+        return { ok: false, error: `Auth unreachable: ${String(error)}`.slice(0, 500) }
+      }
+      const text = await response.text().catch(() => '')
+      if (response.ok || isUserNotFound(response.status, text)) return { ok: true }
+      return { ok: false, error: `Auth answered ${response.status}: ${text}`.slice(0, 500) }
+    },
   }
+}
+
+/** Auth's own "user not found" answer (the user is gone already). A bare 404 is an error. */
+export function isUserNotFound(status: number, body: string): boolean {
+  if (status !== 404) return false
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(body)
+  } catch {
+    return false
+  }
+  if (typeof parsed !== 'object' || parsed === null) return false
+  const record = parsed as Record<string, unknown>
+  return record.error_code === 'user_not_found' || record.msg === 'User not found'
 }
 
 /** Storage's own "not found" answer (the bucket or object is not there, so it is gone). */

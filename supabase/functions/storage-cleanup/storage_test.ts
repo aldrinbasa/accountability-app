@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from '@std/assert'
-import { createStorageClient } from './storage.ts'
+import { createStorageClient, isUserNotFound } from './storage.ts'
 
 function stubFetch(respond: (url: string, init: RequestInit) => Response | Promise<Response>) {
   const calls: { url: string; init: RequestInit }[] = []
@@ -85,4 +85,55 @@ Deno.test('a network failure is an error, never done', async () => {
   const result = await client.remove('checkins', ['g/c/1080.webp'])
   assertEquals(result.ok, false)
   if (!result.ok) assertStringIncludes(result.error, 'connection reset')
+})
+
+const USER = '11111111-2222-4333-8444-555555555555'
+
+Deno.test('deleteUser: one admin DELETE with the service key', async () => {
+  const stub = stubFetch(() => new Response('{}', { status: 200 }))
+  const client = createStorageClient('https://ref.supabase.co/', 'service-key', stub.fetchFn)
+  assertEquals(await client.deleteUser(USER), { ok: true })
+  assertEquals(stub.calls.length, 1)
+  const [call] = stub.calls
+  assertEquals(call.url, `https://ref.supabase.co/auth/v1/admin/users/${USER}`)
+  assertEquals(call.init.method, 'DELETE')
+  const headers = new Headers(call.init.headers)
+  assertEquals(headers.get('apikey'), 'service-key')
+  assertEquals(headers.get('authorization'), 'Bearer service-key')
+})
+
+Deno.test(
+  'deleteUser: Auth "user not found" counts as gone; a bare 404 or a 500 is an error',
+  async () => {
+    const gone = stubFetch(
+      () =>
+        new Response('{"code":404,"error_code":"user_not_found","msg":"User not found"}', {
+          status: 404,
+        }),
+    )
+    assertEquals(await createStorageClient('https://r', 'k', gone.fetchFn).deleteUser(USER), {
+      ok: true,
+    })
+    const bare = stubFetch(() => new Response('Not Found', { status: 404 }))
+    const bareResult = await createStorageClient('https://r', 'k', bare.fetchFn).deleteUser(USER)
+    assertEquals(bareResult.ok, false)
+    const boom = stubFetch(() => new Response('{"msg":"boom"}', { status: 500 }))
+    const boomResult = await createStorageClient('https://r', 'k', boom.fetchFn).deleteUser(USER)
+    assertEquals(boomResult.ok, false)
+    if (!boomResult.ok) assertStringIncludes(boomResult.error, 'Auth answered 500')
+  },
+)
+
+Deno.test('deleteUser: a network failure is an error', async () => {
+  const fetchFn = (() => Promise.reject(new Error('offline'))) as typeof fetch
+  const result = await createStorageClient('https://r', 'k', fetchFn).deleteUser(USER)
+  assertEquals(result.ok, false)
+})
+
+Deno.test('isUserNotFound: only 404 with the Auth wording', () => {
+  assertEquals(isUserNotFound(404, '{"error_code":"user_not_found"}'), true)
+  assertEquals(isUserNotFound(404, '{"msg":"User not found"}'), true)
+  assertEquals(isUserNotFound(404, '{"msg":"Tenant not found"}'), false)
+  assertEquals(isUserNotFound(400, '{"error_code":"user_not_found"}'), false)
+  assertEquals(isUserNotFound(404, 'nope'), false)
 })

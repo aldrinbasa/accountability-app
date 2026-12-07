@@ -10,8 +10,9 @@ select plan(86);
 -- ===== The queue table =====
 select has_table('private', 'storage_deletions', 'private.storage_deletions exists');
 select columns_are('private', 'storage_deletions',
-  array['id', 'bucket', 'path', 'reason', 'queued_at', 'done_at', 'attempts', 'last_error', 'next_attempt_at'],
-  'storage_deletions has the story''s columns');
+  array['id', 'bucket', 'path', 'reason', 'queued_at', 'done_at', 'attempts', 'last_error', 'next_attempt_at',
+        'kind', 'user_id'],
+  'storage_deletions has the story''s columns (kind and user_id from Story 7.2)');
 select col_is_pk('private', 'storage_deletions', 'id', 'id is the primary key');
 select col_default_is('private', 'storage_deletions', 'attempts', '0', 'attempts defaults to 0');
 select ok(

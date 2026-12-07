@@ -39,7 +39,7 @@ select ok(
      and c.confrelid = 'public.groups'::regclass),
   'memberships.group_id cascades on group delete'
 );
-select col_not_null('public', 'memberships', 'user_id', 'memberships.user_id is not null');
+select col_is_null('public', 'memberships', 'user_id', 'memberships.user_id is nullable (Story 7.2: an ended row is anonymized)');
 select fk_ok('public', 'memberships', 'user_id', 'public', 'profiles', 'id', 'memberships.user_id references profiles');
 select col_not_null('public', 'memberships', 'role', 'memberships.role is not null');
 select col_not_null('public', 'memberships', 'joined_at', 'memberships.joined_at is not null');
