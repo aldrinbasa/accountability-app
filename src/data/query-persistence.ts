@@ -63,6 +63,16 @@ export async function readPersistedClient(key: string): Promise<PersistedClient 
   return (await db()).get(QUERY_CACHE_STORE, key) as Promise<PersistedClient | undefined>
 }
 
+/**
+ * Deletes a user's saved query cache (Story 7.2, before an account deletion signs out). In order
+ * with every other read and write of the store.
+ */
+export function removePersistedQueryCache(userId: string): Promise<void> {
+  return run(async () => {
+    await (await db()).delete(QUERY_CACHE_STORE, queryCacheKey(userId))
+  })
+}
+
 /** Tests only: close the connection so the next call opens a fresh database. */
 export async function resetQueryCacheDb(): Promise<void> {
   const open = dbPromise

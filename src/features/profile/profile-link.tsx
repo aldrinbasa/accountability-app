@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { isDeletedMemberId } from '@/domain/account'
 import { cn } from '@/ui/lib/utils'
 import { cameFromMe } from '@/features/me/pushed-from-me'
 import { memberProfilePath } from '@/features/profile/pushed-from-board'
@@ -18,7 +19,8 @@ export interface ProfileLinkProps {
  * A Board block or row as a link to the member profile (Story 4.6), whole area tappable (44px
  * minimum). Pushed with `fromBoard` (what sits behind the Board is kept), so back pops to the Board;
  * the member's own goes to Me like a tab switch (back to the Me entry when the Board replaced a
- * screen pushed from Me, so Me never stacks on Me). `?g=` is carried along.
+ * screen pushed from Me, so Me never stacks on Me). `?g=` is carried along. A deleted member's row
+ * (Story 7.2) has no profile to open: the same drawing and sentence, not a link.
  */
 export function ProfileLink({ userId, own, label, children, className }: ProfileLinkProps) {
   const { search, state } = useLocation()
@@ -31,6 +33,14 @@ export function ProfileLink({ userId, own, label, children, className }: Profile
     }
     event.preventDefault()
     void navigate(-1)
+  }
+  if (isDeletedMemberId(userId)) {
+    return (
+      <div className={cn('block min-h-target-min', className)} data-component="profile-link">
+        <span className="sr-only">{label}</span>
+        {children}
+      </div>
+    )
   }
   return (
     <Link

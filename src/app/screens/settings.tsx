@@ -1,6 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { ArrowLeft, CaretRight, DeviceMobile, Moon, SignOut, Sun } from '@phosphor-icons/react'
+import {
+  ArrowLeft,
+  CaretRight,
+  DeviceMobile,
+  Moon,
+  SignOut,
+  Sun,
+  Trash,
+} from '@phosphor-icons/react'
+import { DELETE_ACCOUNT_COPY } from '@/domain/account'
 import { AUTH_COPY } from '@/domain/auth-errors'
 import { OUTBOX_COPY, signOutWarning } from '@/domain/outbox'
 import { THEME_COPY, type ThemePreference } from '@/domain/theme'
@@ -16,6 +25,7 @@ import { Sheet } from '@/ui/sheet'
 import { SliderSwitch } from '@/ui/slider-switch'
 import { showToast } from '@/ui/toast'
 import { ProfilePhotoRow } from '@/features/me/profile-photo-row'
+import { DeleteAccountSheet } from '@/features/me/delete-account-sheet'
 import { cameFromMe } from '@/features/me/pushed-from-me'
 import { saveZone } from '@/features/me/save-zone'
 import { TimeZoneRow, TimeZoneSheet } from '@/features/me/time-zone-sheet'
@@ -33,8 +43,8 @@ const APPEARANCE_OPTIONS = [
  * polish; Story 2.7 the Time zone row and picker (changes start next week, saved optimistically);
  * Story 3.6 the Profile photo row at the top (the camera in avatar mode); Story 6.1 the Notifications
  * section (this device's push state and the ask); Story 6.4 the "My reminders" row (a pushed list);
- * Story 6.8 the notification toggles, with "My reminders" moved into that section. Delete account
- * comes later.
+ * Story 6.8 the notification toggles, with "My reminders" moved into that section; Story 7.2 the
+ * Delete account row (miss color) and its type-DELETE confirm Sheet, last on the screen.
  * Sign-out ends the session; the app then clears the query cache and the gate opens /signin. With
  * photos waiting in the outbox, Sign out first opens the "Sign out?" confirm Sheet ("1 photo is still
  * waiting to send. Signing out deletes it.", one coral Sign out); the outbox is cleared only after the
@@ -67,6 +77,18 @@ export function SettingsScreen() {
   const profile = useMyProfile().data
   const setTimeZone = useSetMyTimeZone()
   const [pickingZone, setPickingZone] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState(false)
+
+  async function onDeleteAccountTap() {
+    if (counting.current) return
+    if (!snapshot.loaded) {
+      // Not read yet: ask the store so the Sheet's outbox line is right (unreadable: warn anyway).
+      counting.current = true
+      setStoreCount(await outbox.countWaiting().catch(() => 1))
+      counting.current = false
+    }
+    setDeletingAccount(true)
+  }
 
   function back() {
     if (cameFromMe(location.state)) void navigate(-1)
@@ -167,6 +189,23 @@ export function SettingsScreen() {
           </button>
         </li>
       </ul>
+      <ul className="card flex flex-col p-0">
+        <li>
+          <button
+            type="button"
+            onClick={() => void onDeleteAccountTap()}
+            className="flex min-h-row-min w-full items-center gap-3 rounded-wob px-3 text-left text-miss type-body-strong press-overlay"
+          >
+            <Icon icon={Trash} size={24} />
+            <span className="flex-1">{DELETE_ACCOUNT_COPY.row}</span>
+          </button>
+        </li>
+      </ul>
+      <DeleteAccountSheet
+        open={deletingAccount}
+        onOpenChange={setDeletingAccount}
+        waiting={waiting}
+      />
       <Sheet
         open={confirmingSignOut}
         onOpenChange={(next) => {

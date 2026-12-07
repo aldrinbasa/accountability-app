@@ -21,6 +21,7 @@ import {
   type PostCheckinInput,
   type PostCheckinResult,
 } from '@/domain/checkin'
+import { DELETED_MEMBER_NAME, deletedMemberId } from '@/domain/account'
 import { BackendError } from '@/domain/error-codes'
 import {
   isGoalPeriod,
@@ -173,14 +174,21 @@ type MemberRow = Pick<Tables<'memberships'>, 'id' | 'user_id' | 'role' | 'joined
 const MEMBER_COLUMNS = 'id, user_id, role, joined_at, profiles(display_name, avatar_path)'
 
 export function toGroupMembers(rows: readonly MemberRow[]): GroupMember[] {
-  return rows.map((row) => ({
-    membershipId: row.id,
-    userId: row.user_id,
-    displayName: row.profiles?.display_name ?? '',
-    avatarPath: row.profiles?.avatar_path ?? null,
-    role: toRole(row.role),
-    joinedAt: row.joined_at,
-  }))
+  // A current membership always has its member (only an ended row is anonymized, Story 7.2).
+  return rows.flatMap((row) =>
+    row.user_id === null
+      ? []
+      : [
+          {
+            membershipId: row.id,
+            userId: row.user_id,
+            displayName: row.profiles?.display_name ?? '',
+            avatarPath: row.profiles?.avatar_path ?? null,
+            role: toRole(row.role),
+            joinedAt: row.joined_at,
+          },
+        ],
+  )
 }
 
 type PresetRow = Pick<Tables<'preset_activities'>, 'key' | 'name' | 'category' | 'sort'>
@@ -383,9 +391,10 @@ export function toBoard(rows: readonly BoardRpcRow[]): Board {
     isCurrentWeek: first?.is_current_week ?? false,
     timeZone: first?.time_zone ?? null,
     locked: first?.locked ?? false,
-    rows: rows.map((row): BoardRow => ({
-      userId: row.user_id,
-      displayName: row.display_name,
+    // Story 7.2: a locked week keeps a deleted member's row with no user id and no name.
+    rows: rows.map((row, index): BoardRow => ({
+      userId: row.user_id ?? deletedMemberId(index),
+      displayName: row.display_name ?? DELETED_MEMBER_NAME,
       avatarPath: row.avatar_path ?? null,
       weeklyPoints: row.weekly_points ?? null,
       sessionsDone: row.sessions_done,
@@ -417,14 +426,18 @@ export function toWinnerWeek(rows: readonly WinnerRpcRow[]): WinnerWeek | null {
     lockAt: first.lock_at,
     scored: first.scored ?? false,
     ranked: first.ranked ?? false,
-    winnerUserIds: first.winner_user_ids ?? [],
-    podium: rows.flatMap((row): WinnerPodiumMember[] =>
-      row.user_id === null || row.rank === null
+    // Story 7.2: a deleted winner's id is null; it still counts as a winner (never the viewer).
+    winnerUserIds: (first.winner_user_ids ?? []).map(
+      (id: string | null, index: number) => id ?? deletedMemberId(index),
+    ),
+    // Story 7.2: a deleted member's row has no user id (rank and points stay).
+    podium: rows.flatMap((row, index): WinnerPodiumMember[] =>
+      row.rank === null
         ? []
         : [
             {
-              userId: row.user_id,
-              displayName: row.display_name ?? '',
+              userId: row.user_id ?? deletedMemberId(index),
+              displayName: row.display_name ?? DELETED_MEMBER_NAME,
               avatarPath: row.avatar_path ?? null,
               weeklyPoints: row.weekly_points ?? 0,
               rank: row.rank,
@@ -630,11 +643,17 @@ function toFeedWinner(
   const points = payload.weekly_points
   const list = payload.winners
   if (weekStart === null || typeof points !== 'number' || !Array.isArray(list)) return null
-  const winners = list.flatMap((entry) =>
-    isRecord(entry) && typeof entry.user_id === 'string' && typeof entry.name === 'string'
-      ? [{ userId: entry.user_id, name: entry.name }]
-      : [],
-  )
+  // Story 7.2: a deleted winner keeps their entry with user_id and name null.
+  const winners = list.flatMap((entry, index) => {
+    if (!isRecord(entry)) return []
+    if (typeof entry.user_id === 'string' && typeof entry.name === 'string') {
+      return [{ userId: entry.user_id, name: entry.name }]
+    }
+    if (entry.user_id === null && entry.name === null) {
+      return [{ userId: deletedMemberId(index), name: DELETED_MEMBER_NAME }]
+    }
+    return []
+  })
   if (winners.length === 0) return null
   return { type: 'winner', id, groupId, sortAt, weekStart, weeklyPoints: points, winners }
 }
@@ -668,7 +687,7 @@ function toFeedMiss(
     groupId,
     sortAt,
     actorId: row.actor_id,
-    actorName: row.actor_name ?? '',
+    actorName: row.actor_name ?? DELETED_MEMBER_NAME,
     commitmentId: row.commitment_id,
     title: row.task_name ?? row.activity_name ?? payloadString(row.payload, 'activity_name') ?? '',
     scheduleType:
@@ -712,9 +731,9 @@ function toFeedRuling(
     challengeId,
     checkinId,
     challengerId: row.actor_id,
-    challengerName: row.actor_name ?? '',
+    challengerName: row.actor_name ?? DELETED_MEMBER_NAME,
     ownerId: row.subject_id,
-    ownerName: row.subject_name ?? '',
+    ownerName: row.subject_name ?? DELETED_MEMBER_NAME,
     title: row.task_name ?? row.activity_name ?? payloadString(payload, 'activity_name') ?? '',
     outcome,
     fakeCount,
@@ -759,9 +778,9 @@ export function toFeedVote(
     sortAt,
     checkinId,
     challengerId: row.actor_id,
-    challengerName: row.actor_name ?? '',
+    challengerName: row.actor_name ?? DELETED_MEMBER_NAME,
     ownerId: row.subject_id,
-    ownerName: row.subject_name ?? '',
+    ownerName: row.subject_name ?? DELETED_MEMBER_NAME,
     commitmentId: row.commitment_id,
     commitmentKind: row.commitment_kind === 'task' ? 'task' : 'commitment',
     activityName: row.activity_name ?? row.preset_key ?? '',
@@ -802,7 +821,7 @@ export function toFeedItem(row: FeedItemRow): FeedItem | null {
       groupId,
       sortAt,
       authorId: row.actor_id,
-      authorName: row.actor_name ?? '',
+      authorName: row.actor_name ?? DELETED_MEMBER_NAME,
       authorAvatarPath: row.actor_avatar_path,
       commitmentId: row.commitment_id,
       commitmentKind: row.commitment_kind === 'task' ? 'task' : 'commitment',
@@ -838,9 +857,12 @@ export function toFeedItem(row: FeedItemRow): FeedItem | null {
     groupId,
     sortAt,
     actorId: row.actor_id,
-    actorName: row.actor_name ?? '',
+    actorName: row.actor_name ?? DELETED_MEMBER_NAME,
     subjectId: row.subject_id,
-    subjectName: row.subject_name,
+    // A removal and a handover always name someone; a deleted account's name is gone (Story 7.2).
+    subjectName:
+      row.subject_name ??
+      (kind === 'member_removed' || kind === 'admin_handover' ? DELETED_MEMBER_NAME : null),
   }
 }
 
@@ -1120,6 +1142,11 @@ export const supabaseBackendAdapter: BackendPort = {
 
   async leaveGroup(groupId) {
     const { error, status } = await supabase.rpc('leave_group', { p_group_id: groupId })
+    if (error) throw toBackendError(error, status)
+  },
+
+  async deleteAccount() {
+    const { error, status } = await supabase.rpc('delete_account')
     if (error) throw toBackendError(error, status)
   },
 

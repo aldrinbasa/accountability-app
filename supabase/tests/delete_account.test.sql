@@ -18,7 +18,7 @@
 --   "Solo":  frank alone, Gym every day, check-in f1.
 begin;
 set local timezone = 'UTC';
-select plan(70);
+select plan(73);
 
 select tests.create_supabase_user(u)
 from pg_catalog.unnest(array['alice', 'bob', 'carol', 'dan', 'eve', 'frank', 'gus', 'hal']) u;
@@ -519,8 +519,27 @@ select is(
   2, 'and its photos are queued (group_deleted)');
 select is(
   (select pg_catalog.count(*)::integer from private.storage_deletions d
+   where d.reason = 'group_deleted' and d.user_id = tests.get_supabase_uid('frank')
+     and pg_catalog.starts_with(d.path, current_setting('test.solo') || '/')),
+  2, 'his pending group photo rows carry his user id, so his Auth user waits for them');
+select is(
+  (select pg_catalog.count(*)::integer from private.storage_deletions d
    where d.kind = 'auth_user' and d.user_id = tests.get_supabase_uid('frank')),
   1, 'frank''s auth_user row is queued');
+select tests.unfreeze_time();
+update private.storage_deletions set next_attempt_at = pg_catalog.now() - interval '1 second' where done_at is null;
+select is(
+  (select pg_catalog.count(*)::integer from private.claim_storage_deletions(200) c
+   where c.user_id = tests.get_supabase_uid('frank') and c.kind = 'auth_user'),
+  0, 'frank''s auth_user row waits while his group photo rows are pending');
+select private.finish_storage_deletion(d.id, null)
+from private.storage_deletions d
+where d.user_id = tests.get_supabase_uid('frank') and d.kind = 'object';
+update private.storage_deletions set next_attempt_at = pg_catalog.now() - interval '1 second' where done_at is null;
+select is(
+  (select pg_catalog.count(*)::integer from private.claim_storage_deletions(200) c
+   where c.user_id = tests.get_supabase_uid('frank') and c.kind = 'auth_user'),
+  1, 'and is claimed once they are done');
 
 -- ===== A caller without a profile =====
 select tests.authenticate_as('hal');

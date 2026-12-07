@@ -242,7 +242,7 @@ describe('Member profile (Story 4.6)', () => {
   it('someone never in the group gets the generic line', async () => {
     renderRoutes([`/board/m/user-nobody?g=${G}`], createFakeBackend())
     expect(
-      await screen.findByRole('heading', { name: "This member isn't in this group anymore." }),
+      await screen.findByRole('heading', { name: "Deleted member isn't in this group anymore." }),
     ).toBeInTheDocument()
   })
 

@@ -67,7 +67,8 @@ export const PROFILE_COPY = {
   current: 'current title',
   back: 'Back',
   close: 'Close',
-  unknownMember: "This member isn't in this group anymore.",
+  // Story 7.2: no membership row names this id, so the account was deleted (or the link was edited).
+  unknownMember: "Deleted member isn't in this group anymore.",
   noStreaks: 'No streaks yet.',
 } as const
 

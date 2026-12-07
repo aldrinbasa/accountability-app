@@ -66,8 +66,11 @@ export interface BackendPort {
   exchangeOAuthCode(code: string): Promise<AuthUser>
   /** Start Google sign-in. Navigates away; Google returns to `redirectTo`. */
   signInWithGoogle(redirectTo: string): Promise<void>
-  /** End this device's session. */
-  signOut(): Promise<void>
+  /**
+   * End the session: this device only by default; `global` (Story 7.2, after an account deletion)
+   * ends every session of the account.
+   */
+  signOut(options?: { scope?: 'local' | 'global' }): Promise<void>
 
   /**
    * Story 6.1: upsert this device's push subscription for the signed-in user, keyed by `endpoint`
@@ -150,6 +153,11 @@ export interface BackendPort {
   listMembers(groupId: string): Promise<GroupMember[]>
   /** `leave_group`: ends the caller's membership. Rejects with `not_member`. */
   leaveGroup(groupId: string): Promise<void>
+  /**
+   * Story 7.2: `delete_account` deletes the caller's account and everything they posted (a repeat
+   * call succeeds and changes nothing).
+   */
+  deleteAccount(): Promise<void>
   /**
    * `remove_member` (admin only): ends another member's membership. Rejects with `not_admin`,
    * `cannot_remove_self` or `not_member`.

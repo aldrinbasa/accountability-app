@@ -202,9 +202,10 @@ begin
   -- (2) Photos and avatars to the clean-up queue: both renditions of every check-in still there
   --     (a deleted group's were queued by end_membership), every object the user uploaded to
   --     `checkins` (held outbox uploads too) and everything under avatars/{uid}/. A path already
-  --     queued and pending stays as it is; one already done is armed again (a re-delete of a gone
-  --     object counts as done).
-  insert into private.storage_deletions (bucket, path, reason, kind, user_id)
+  --     queued and pending (e.g. group_deleted just now) keeps its reason and schedule but is
+  --     tagged with the user, so the Auth user still waits for it; one already done is armed again
+  --     (a re-delete of a gone object counts as done).
+  insert into private.storage_deletions as sd (bucket, path, reason, kind, user_id)
   select q.bucket, q.path, 'account_deleted', 'object', v_uid
   from (
     select 'checkins'::text as bucket,
@@ -224,15 +225,15 @@ begin
       and pg_catalog.starts_with(o.name, v_uid::text || '/')
   ) q
   on conflict (bucket, path) do update
-    set reason = excluded.reason,
+    set user_id = excluded.user_id,
         kind = excluded.kind,
-        user_id = excluded.user_id,
-        queued_at = now(),
-        done_at = null,
-        attempts = 0,
-        last_error = null,
-        next_attempt_at = now()
-    where private.storage_deletions.done_at is not null;
+        reason = case when sd.done_at is null then sd.reason else excluded.reason end,
+        queued_at = case when sd.done_at is null then sd.queued_at else now() end,
+        attempts = case when sd.done_at is null then sd.attempts else 0 end,
+        last_error = case when sd.done_at is null then sd.last_error else null end,
+        next_attempt_at = case when sd.done_at is null then sd.next_attempt_at else now() end,
+        done_at = null
+    where sd.done_at is not null or sd.user_id is null;
 
   -- (3) The Auth user goes after the objects (storage-cleanup checks that).
   insert into private.storage_deletions (bucket, path, reason, kind, user_id)

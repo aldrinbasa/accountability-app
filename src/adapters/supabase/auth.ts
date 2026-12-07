@@ -128,10 +128,10 @@ export const authAdapter: Pick<BackendPort, AuthArea> = {
     if (error) throw toAuthError(error)
   },
 
-  async signOut() {
-    // This device only: the Safari tab and the installed iOS app hold separate sessions, and signing
-    // out of one should not end the other.
-    const { error } = await supabase.auth.signOut({ scope: 'local' })
+  async signOut(options) {
+    // This device only by default: the Safari tab and the installed iOS app hold separate sessions,
+    // and signing out of one should not end the other. A deleted account ends them all (Story 7.2).
+    const { error } = await supabase.auth.signOut({ scope: options?.scope ?? 'local' })
     if (error) throw toAuthError(error)
   },
 }

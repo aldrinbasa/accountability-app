@@ -8,6 +8,8 @@ export const ERROR_COPY = {
     "Your phone's time zone isn't one we know. Check its date and time settings, then try again.",
   invalid_group_name: 'Give the group a name.',
   profile_required: 'Set your display name first, then try again.',
+  // Story 7.2: the account was deleted and its sign-in is not gone yet.
+  account_deleting: 'This account is being deleted. Try again in a few minutes.',
   not_admin: "Only the group's admin can do that.",
   not_member: "You're not in this group anymore.",
   invite_not_found: "That invite code doesn't work. Check it with whoever sent it.",

@@ -87,7 +87,8 @@ export interface AuthActions {
   verifyEmailCode(email: string, code: string): Promise<AuthUser>
   verifyEmailLink(tokenHash: string): Promise<AuthUser>
   exchangeOAuthCode(code: string): Promise<AuthUser>
-  signOut(): Promise<void>
+  /** `global` (Story 7.2) ends every session of the account; the default is this device only. */
+  signOut(options?: { scope?: 'local' | 'global' }): Promise<void>
 }
 
 /**
@@ -117,10 +118,10 @@ export function useAuthActions(): AuthActions {
         session.setUser(user)
         return user
       },
-      async signOut() {
+      async signOut(options) {
         try {
           if (push) await clearPushForSignOut(push, backend)
-          await backend.signOut()
+          await backend.signOut(options)
         } finally {
           finishPushSignOut()
         }

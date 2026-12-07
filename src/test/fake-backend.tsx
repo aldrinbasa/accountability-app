@@ -647,6 +647,10 @@ export function createFakeBackend(
         ]
       }
     }),
+    deleteAccount: vi.fn(async () => {
+      profile = null
+      groups = []
+    }),
     removeMember: vi.fn(async (groupId: string, userId: string) => {
       const group = groups.find((g) => g.id === groupId)
       if (!group || group.role !== 'admin') throw new BackendError('not_admin')

@@ -47,7 +47,8 @@ export interface GroupActivity {
   groupId: string
   presetKey: string | null
   customName: string | null
-  createdBy: string
+  /** Who first used it; null once that member deleted their account (Story 7.2). */
+  createdBy: string | null
   /** The schedule type while any current member has an active commitment to it (Story 2.2). */
   lockedScheduleType: ScheduleType | null
 }
