@@ -144,10 +144,10 @@ select is(private.daily_health('2031-04-01 12:00:00+00') -> 'failures',
   '["The tick has never finished cleanly (heartbeat last_ok_at is empty)."]'::jsonb,
   'last_ok_at empty: fails');
 update public.heartbeat set last_ok_at = '2031-04-01 11:59:00+00';
-update cron.job set active = false where jobname = 'proofy-tick';
+select cron.alter_job((select jobid from cron.job where jobname = 'proofy-tick'), active := false);
 select is(private.daily_health('2031-04-01 12:00:00+00') -> 'failures',
   '["The pg_cron job proofy-tick is inactive."]'::jsonb, 'an inactive tick job fails');
-delete from cron.job where jobname = 'proofy-tick';
+select cron.unschedule('proofy-tick');
 select is(private.daily_health('2031-04-01 12:00:00+00') -> 'failures',
   '["The pg_cron job proofy-tick is missing."]'::jsonb, 'a missing tick job fails');
 select is((private.daily_health('2031-04-01 12:00:00+00') ->> 'tick_job'), 'missing', 'and says so');

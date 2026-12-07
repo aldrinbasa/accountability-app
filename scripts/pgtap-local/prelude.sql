@@ -31,6 +31,10 @@ create function cron.schedule(p_name text, p_schedule text, p_command text) retu
   insert into cron.job (jobname, schedule, command) values (p_name, p_schedule, p_command)
   on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command
   returning jobid $$;
+create function cron.alter_job(job_id bigint, schedule text default null, command text default null, database text default null, username text default null, active boolean default null) returns void language sql as $$
+  update cron.job j set schedule = coalesce(alter_job.schedule, j.schedule), command = coalesce(alter_job.command, j.command), active = coalesce(alter_job.active, j.active) where j.jobid = job_id $$;
+create function cron.unschedule(job_name text) returns boolean language sql as $$
+  with d as (delete from cron.job where jobname = job_name returning 1) select exists (select 1 from d) $$;
 create or replace function extensions.uuid_generate_v4() returns uuid language sql as $$ select gen_random_uuid() $$; grant usage on schema extensions to anon, authenticated, service_role;
 create schema vault;
 create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, description text default '', secret text not null, key_id uuid, nonce bytea, created_at timestamptz default now(), updated_at timestamptz default now());
