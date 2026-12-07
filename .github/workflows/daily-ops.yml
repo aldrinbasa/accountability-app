@@ -188,6 +188,9 @@ jobs:
         env:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
           ENCRYPTED: ${{ steps.encrypt.outputs.encrypted }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           if [ "$ENCRYPTED" = "true" ]; then
             # The same path a real restore takes: decrypt the files that will be uploaded.

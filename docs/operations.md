@@ -79,7 +79,10 @@ Needs Docker, the Supabase CLI (3.1.0), `psql` and `gpg`.
    awk '/^\[storage\.buckets\./{s=1;next} /^\[/{s=0} !s' supabase/config.toml > ~/proofy-restore/project/supabase/config.toml
    cp -R supabase/tests ~/proofy-restore/project/supabase/tests
    cp -R supabase/templates supabase/functions ~/proofy-restore/project/supabase/
-   supabase start --workdir ~/proofy-restore/project      -x realtime,imgproxy,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
+   # match the hosted Auth/Storage/Postgres versions (the data dump fits the hosted Auth schema):
+   supabase link --workdir ~/proofy-restore/project --project-ref <ref the dump came from>
+   supabase start --workdir ~/proofy-restore/project \
+     -x realtime,imgproxy,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
    ```
 
    (The same services the daily restore check starts; drop `-x ...` to get Studio and the API too.)

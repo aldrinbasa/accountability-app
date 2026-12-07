@@ -33,6 +33,19 @@ cp -R supabase/functions "$work/supabase/functions"
 # Stop the stack however this ends (matters when run by hand; a CI runner is thrown away anyway).
 trap 'supabase stop --workdir "$work" --no-backup > /dev/null 2>&1 || true' EXIT
 
+# Match the hosted service versions (Auth, Storage, Postgres): the data dump fits the hosted Auth
+# schema, which can be newer than the CLI's default images. `supabase link` records them in
+# supabase/.temp, and `supabase start` then uses them. Optional (env SUPABASE_PROJECT_REF,
+# SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD); without it the CLI defaults are used.
+if [ -n "${SUPABASE_PROJECT_REF:-}" ] && [ -n "${SUPABASE_ACCESS_TOKEN:-}" ]; then
+  if supabase link --workdir "$work" --project-ref "$SUPABASE_PROJECT_REF" \
+    ${SUPABASE_DB_PASSWORD:+--password "$SUPABASE_DB_PASSWORD"} > "$work/link.log" 2>&1; then
+    echo "Local service versions pinned to the hosted project's."
+  else
+    echo "::warning::supabase link failed; the local stack uses the CLI's default service versions."
+  fi
+fi
+
 echo "Starting a bare local Supabase stack..."
 if ! supabase start --workdir "$work" \
   -x realtime,imgproxy,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor > "$work/start.log" 2>&1; then
